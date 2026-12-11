@@ -65,3 +65,30 @@ describe("httpRequestLocal", () => {
     }
   });
 });
+
+import { test as loopbackTest } from "node:test";
+import loopbackAssert from "node:assert/strict";
+import { assertResolvesToLoopback, isLoopbackAddress } from "./httpClient.js";
+
+loopbackTest("isLoopbackAddress", () => {
+  loopbackAssert.equal(isLoopbackAddress("127.0.0.1"), true);
+  loopbackAssert.equal(isLoopbackAddress("::1"), true);
+  loopbackAssert.equal(isLoopbackAddress("10.0.0.5"), false);
+  loopbackAssert.equal(isLoopbackAddress("93.184.216.34"), false);
+});
+
+loopbackTest("assertResolvesToLoopback rejects names that resolve off-machine", async () => {
+  await loopbackAssert.rejects(
+    assertResolvesToLoopback("evil.localhost", async () => [{ address: "93.184.216.34" }]),
+    /loopback/,
+  );
+  await loopbackAssert.rejects(
+    assertResolvesToLoopback("mixed.localhost", async () => [
+      { address: "127.0.0.1" },
+      { address: "10.1.2.3" },
+    ]),
+    /loopback/,
+  );
+  await assertResolvesToLoopback("app.localhost", async () => [{ address: "127.0.0.1" }]);
+  await assertResolvesToLoopback("127.0.0.1");
+});

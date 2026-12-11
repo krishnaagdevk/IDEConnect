@@ -24,7 +24,8 @@ function makeTempPath(targetAbs: string): string {
 }
 
 async function renameWithRetry(src: string, dest: string): Promise<void> {
-  const delays = [20, 40, 80, 160, 320];
+  // About 2.3s in total: enough for antivirus/indexers to release the file on Windows.
+  const delays = [20, 40, 80, 160, 320, 640, 1000];
   for (let i = 0; i <= delays.length; i++) {
     try {
       await fs.rename(src, dest);
@@ -234,13 +235,17 @@ export class WorkspaceFilesystem {
       if (existingMode !== undefined) {
         await fs.chmod(tmpPath, existingMode).catch(() => undefined);
       }
+      // No non-atomic fallback: a crash mid-write would leave a truncated file. If the file stays
+      // locked, fail clearly and leave the original untouched.
       try {
         await renameWithRetry(tmpPath, abs);
       } catch (err) {
-        if (!isRetryableWindowsFsError(err)) {
-          throw err;
+        if (isRetryableWindowsFsError(err)) {
+          throw new WorkspacePathError(
+            "File is locked by another program (antivirus, indexer or editor). The original was left unchanged; try again in a moment.",
+          );
         }
-        await fs.writeFile(abs, finalContent, "utf8");
+        throw err;
       }
     } finally {
       await fs.unlink(tmpPath).catch(() => undefined);
