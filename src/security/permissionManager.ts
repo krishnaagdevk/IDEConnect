@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createTwoFilesPatch } from "diff";
 import * as vscode from "vscode";
 import { WorkspaceMCPError } from "../core/errors.js";
+import { ALLOW, DENY, buildApprovalPrompt } from "./approvalPrompt.js";
 import { runWithDeadlinePause } from "../core/deadline.js";
 import {
   evaluateAutonomyPolicy,
@@ -204,28 +205,21 @@ export class PermissionManager {
           }
           return fast === "allow" ? "allow-once" : "deny";
         }
-        const client = this.clientLabel();
+        const readPrompt = buildApprovalPrompt({
+          what: "read a sensitive file",
+          target: relativePath,
+          risk: "high",
+          client: this.clientLabel(),
+          details: ["This file may contain API keys, passwords or other secrets."],
+        });
         const choice = await this.showModalWithTimeout(
           owningTool,
           relativePath,
-          [
-            "WorkspaceMCP — Sensitive File Access",
-            "",
-            `${client} is requesting access to:`,
-            "",
-            relativePath,
-            "",
-            "This file may contain:",
-            "• API keys",
-            "• passwords",
-            "• database credentials",
-            "• secrets",
-          ].join("\n"),
+          readPrompt.message,
           remainingMs,
-          "Allow Once",
-          "Deny",
+          ...readPrompt.buttons,
         );
-        const decision = choice === "Allow Once" ? "allow-once" : "deny";
+        const decision = choice === ALLOW ? "allow-once" : "deny";
         this.logPermissionResult(
           owningTool,
           relativePath,
@@ -280,27 +274,19 @@ export class PermissionManager {
         }
 
         if (sensitive) {
+          const sensitiveWrite = buildApprovalPrompt({
+            what: "modify a sensitive file",
+            target: relativePath,
+            risk: "high",
+            client,
+            details: ["This file may contain API keys, passwords or other secrets."],
+          });
           const choice = await this.showModalWithTimeout(
             owningTool,
             relativePath,
-            [
-              "WorkspaceMCP — HIGH RISK FILE MODIFICATION",
-              "",
-              `${client} wants to modify:`,
-              "",
-              relativePath,
-              "",
-              "This file may contain:",
-              "• API keys",
-              "• passwords",
-              "• database credentials",
-              "• secrets",
-              "",
-              "The file has NOT been modified yet.",
-            ].join("\n"),
+            sensitiveWrite.message,
             remainingMs,
-            "Allow",
-            "Cancel",
+            ...sensitiveWrite.buttons,
           );
           const decision = choice === "Allow" ? "allow" : "deny";
           this.logPermissionResult(
@@ -318,27 +304,21 @@ export class PermissionManager {
           const preview = formatChangePreview(currentContent, newContent);
           const pathPrefix = derivePathGrantPrefix(relativePath);
           const sessionLabel = pathPrefix ? `Allow ${pathPrefix} (Session)` : undefined;
-          const buttons = sessionLabel ? ["Allow", sessionLabel, "Deny"] : ["Allow", "Deny"];
-
+          const writePrompt = buildApprovalPrompt({
+            what: "modify",
+            target: relativePath,
+            risk: "low",
+            client,
+            details: ["Changes:", "", preview],
+            sessionLabel,
+          });
           const choice = await this.showPromptWithTimeout(
             owningTool,
             relativePath,
-            [
-              "WorkspaceMCP — File Modification",
-              "",
-              `${client} wants to modify:`,
-              "",
-              relativePath,
-              "",
-              "Changes:",
-              "",
-              preview,
-              "",
-              "The file has NOT been modified yet.",
-            ].join("\n"),
+            writePrompt.message,
             !this.isNonBlockingApprovals(),
             remainingMs,
-            ...buttons,
+            ...writePrompt.buttons,
           );
           if (sessionLabel && choice === sessionLabel && pathPrefix) {
             this.sessionApprovals.grantPathPrefix("write", pathPrefix, this.principalKey());
@@ -504,16 +484,15 @@ export class PermissionManager {
             "\n\nWARNING: Directory exceeds undo snapshot limit (200 files / 5 MB) and CANNOT be undone with undo_edit.";
         }
 
-        const approveLabel = preview.isEmpty ? "Delete Folder" : "DELETE EVERYTHING";
         const choice = await this.showModalWithTimeout(
           "delete_directory",
           preview.relativePath,
           body,
           remainingMs,
-          approveLabel,
-          "Cancel",
+          ALLOW,
+          DENY,
         );
-        const decision = choice === approveLabel ? "allow" : "deny";
+        const decision = choice === ALLOW ? "allow" : "deny";
         this.logPermissionResult(
           "delete_directory",
           preview.relativePath,
@@ -546,37 +525,23 @@ export class PermissionManager {
           this.logPermissionResult("create_file", relativePath, "granted");
           return "allow";
         }
-        const lines = sensitive
-          ? [
-              "WorkspaceMCP — HIGH RISK CREATE FILE",
-              "",
-              `${client} wants to create:`,
-              "",
-              relativePath,
-              "",
-              "This path may hold secrets or credentials.",
-              "",
-              "The file has NOT been created yet.",
-            ]
-          : [
-              "WorkspaceMCP — Create File",
-              "",
-              `${client} wants to create:`,
-              "",
-              relativePath,
-              "",
-              "The file has NOT been created yet.",
-            ];
         const pathPrefix = !sensitive ? derivePathGrantPrefix(relativePath) : undefined;
         const sessionLabel = pathPrefix ? `Allow ${pathPrefix} (Session)` : undefined;
-        const buttons = sessionLabel ? ["Allow", sessionLabel, "Deny"] : ["Allow", "Deny"];
+        const createPrompt = buildApprovalPrompt({
+          what: "create a file",
+          target: relativePath,
+          risk: sensitive ? "high" : "low",
+          client,
+          details: sensitive ? ["This path may hold secrets or credentials."] : undefined,
+          sessionLabel,
+        });
         const choice = await this.showPromptWithTimeout(
           "create_file",
           relativePath,
-          lines.join("\n"),
+          createPrompt.message,
           sensitive,
           remainingMs,
-          ...buttons,
+          ...createPrompt.buttons,
         );
         if (sessionLabel && choice === sessionLabel && pathPrefix) {
           this.sessionApprovals.grantPathPrefix("create", pathPrefix, this.principalKey());
@@ -612,33 +577,19 @@ export class PermissionManager {
         const client = this.clientLabel();
         const sens = this.evaluateSensitivity(relativePath);
         const sensitive = sens.sensitive;
-        const lines = sensitive
-          ? [
-              "WorkspaceMCP — HIGH RISK CREATE DIRECTORY",
-              "",
-              `${client} wants to create directory:`,
-              "",
-              relativePath,
-              "",
-              "The directory has NOT been created yet.",
-            ]
-          : [
-              "WorkspaceMCP — Create Directory",
-              "",
-              `${client} wants to create directory:`,
-              "",
-              relativePath,
-              "",
-              "The directory has NOT been created yet.",
-            ];
+        const dirPrompt = buildApprovalPrompt({
+          what: "create a directory",
+          target: relativePath,
+          risk: sensitive ? "high" : "low",
+          client,
+        });
         const choice = await this.showPromptWithTimeout(
           "create_directory",
           relativePath,
-          lines.join("\n"),
+          dirPrompt.message,
           sensitive,
           remainingMs,
-          "Allow",
-          "Deny",
+          ...dirPrompt.buttons,
         );
         const decision = choice === "Allow" ? "allow" : "deny";
         this.logPermissionResult(
@@ -660,25 +611,20 @@ export class PermissionManager {
         if (fast !== "prompt") {
           return fast === "allow" ? "allow-once" : "deny";
         }
-        const client = this.clientLabel();
+        const searchPrompt = buildApprovalPrompt({
+          what: "search a sensitive path",
+          target: relativePath,
+          risk: "high",
+          client: this.clientLabel(),
+        });
         const choice = await this.showModalWithTimeout(
           "search_file",
           relativePath,
-          [
-            "WorkspaceMCP — Sensitive Search",
-            "",
-            `${client} is requesting to search a sensitive path:`,
-            "",
-            relativePath,
-            "",
-            "Allow Once",
-            "Deny",
-          ].join("\n"),
+          searchPrompt.message,
           remainingMs,
-          "Allow Once",
-          "Deny",
+          ...searchPrompt.buttons,
         );
-        const decision = choice === "Allow Once" ? "allow-once" : "deny";
+        const decision = choice === ALLOW ? "allow-once" : "deny";
         this.logPermissionResult(
           "search_file",
           relativePath,
@@ -722,27 +668,25 @@ export class PermissionManager {
         }
         const cmdPrefix = !shell?.trim() ? deriveCommandGrantPrefix(command) : undefined;
         const sessionLabel = cmdPrefix ? `Allow "${cmdPrefix}" (Session)` : undefined;
-        const buttons = sessionLabel ? ["Allow", sessionLabel, "Deny"] : ["Allow", "Deny"];
+        const cmdPrompt = buildApprovalPrompt({
+          what: `run a shell command (${toolName})`,
+          target: preview,
+          risk: "high",
+          client,
+          details: [
+            ...(shell?.trim() ? [`Shell: ${shell.trim()}`] : []),
+            ...(reason ? [`Reason: ${reason}`] : []),
+            "This executes on your machine inside the workspace.",
+          ],
+          sessionLabel,
+        });
         const choice = await this.showPromptWithTimeout(
           toolName,
           preview,
-          [
-            "WorkspaceMCP — Shell Command",
-            "",
-            `${client} wants to run (${toolName}):`,
-            "",
-            preview,
-            "",
-            shell?.trim() ? `Shell: ${shell.trim()}` : "",
-            reason ? `Reason: ${reason}` : "",
-            "",
-            "This executes on your machine inside the workspace.",
-          ]
-            .filter(Boolean)
-            .join("\n"),
+          cmdPrompt.message,
           false,
           remainingMs,
-          ...buttons,
+          ...cmdPrompt.buttons,
         );
         if (sessionLabel && choice === sessionLabel && cmdPrefix) {
           this.sessionApprovals.grantCommandPrefix(cmdPrefix, this.principalKey());
@@ -866,21 +810,20 @@ export class PermissionManager {
           return "allow";
         }
 
+        const inputPrompt = buildApprovalPrompt({
+          what: `send input to a running process (${processCommand})`,
+          target: JSON.stringify(previewInput),
+          risk: "high",
+          client,
+          sessionLabel: "Allow input to this process (Session)",
+        });
         const choice = await this.showPromptWithTimeout(
           "send_process_input",
           processId,
-          [
-            "WorkspaceMCP — Send Process Input",
-            "",
-            `${client} wants to send input to running process (${processCommand}):`,
-            "",
-            JSON.stringify(previewInput),
-          ].join("\n"),
+          inputPrompt.message,
           false,
           remainingMs,
-          "Send",
-          "Allow input to this process (Session)",
-          "Deny",
+          ...inputPrompt.buttons,
         );
 
         if (choice === "Allow input to this process (Session)") {
@@ -888,7 +831,7 @@ export class PermissionManager {
           this.logPermissionResult("send_process_input", processId, "granted");
           return "allow";
         }
-        const decision = choice === "Send" ? "allow" : "deny";
+        const decision = choice === ALLOW ? "allow" : "deny";
         this.logPermissionResult(
           "send_process_input",
           processId,
@@ -915,22 +858,20 @@ export class PermissionManager {
           return fast;
         }
         const client = this.clientLabel();
+        const httpPrompt = buildApprovalPrompt({
+          what: "send a local HTTP request",
+          target: `${method} ${url}`,
+          risk: "low",
+          client,
+          details: ["Only localhost targets are allowed."],
+        });
         const choice = await this.showPromptWithTimeout(
           "http_request",
           url,
-          [
-            "WorkspaceMCP — Local HTTP Request",
-            "",
-            `${client} wants to send:`,
-            "",
-            `${method} ${url}`,
-            "",
-            "Only localhost targets are allowed.",
-          ].join("\n"),
+          httpPrompt.message,
           false,
           remainingMs,
-          "Allow",
-          "Deny",
+          ...httpPrompt.buttons,
         );
         const decision = choice === "Allow" ? "allow" : "deny";
         this.logPermissionResult("http_request", url, decision === "allow" ? "granted" : "denied");
@@ -948,21 +889,27 @@ export class PermissionManager {
         if (this.isTurboMode() || this.allowedLocalPorts.has(key)) {
           return "allow";
         }
+        const portPrompt = buildApprovalPrompt({
+          what: "contact a local port that is not on your allowed list",
+          target: `localhost:${port}`,
+          risk: "low",
+          client,
+          sessionLabel: "Allow this port (Session)",
+        });
         const choice = await this.showPromptWithTimeout(
           "local_port",
           String(port),
-          [
-            "WorkspaceMCP — Local Port Access",
-            "",
-            `${client} wants to contact local port ${port}, which is not on your allowed list.`,
-          ].join("\n"),
+          portPrompt.message,
           false,
           remainingMs,
-          "Allow this port (Session)",
-          "Deny",
+          ...portPrompt.buttons,
         );
         if (choice === "Allow this port (Session)") {
           this.allowedLocalPorts.add(key);
+          this.logPermissionResult("local_port", String(port), "granted");
+          return "allow";
+        }
+        if (choice === ALLOW) {
           this.logPermissionResult("local_port", String(port), "granted");
           return "allow";
         }
@@ -985,43 +932,21 @@ export class PermissionManager {
         const sens = this.evaluateSensitivity(relativePath);
         const sensitive = sens.sensitive;
 
-        const lines = sensitive
-          ? [
-              "WorkspaceMCP — HIGH RISK DELETE FILE",
-              "",
-              `${client} wants to permanently delete:`,
-              "",
-              relativePath,
-              "",
-              "This file may contain secrets.",
-              "",
-              "This operation cannot be automatically approved.",
-              "",
-              "The file has NOT been deleted yet.",
-            ]
-          : [
-              "WorkspaceMCP — DELETE FILE",
-              "",
-              `${client} wants to permanently delete:`,
-              "",
-              relativePath,
-              "",
-              "This operation cannot be automatically approved.",
-              "",
-              "The file will be removed from the workspace.",
-              "",
-              "The file has NOT been deleted yet.",
-            ];
-
+        const deletePrompt = buildApprovalPrompt({
+          what: "permanently delete",
+          target: relativePath,
+          risk: "high",
+          client,
+          details: sensitive ? ["This file may contain secrets."] : undefined,
+        });
         const choice = await this.showModalWithTimeout(
           "delete_file",
           relativePath,
-          lines.join("\n"),
+          deletePrompt.message,
           remainingMs,
-          "DELETE FILE",
-          "Cancel",
+          ...deletePrompt.buttons,
         );
-        const decision = choice === "DELETE FILE" ? "allow" : "deny";
+        const decision = choice === ALLOW ? "allow" : "deny";
         this.logPermissionResult(
           "delete_file",
           relativePath,
