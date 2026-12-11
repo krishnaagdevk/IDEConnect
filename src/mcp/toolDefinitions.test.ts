@@ -25,7 +25,12 @@ describe("MCP_TOOL_DEFINITIONS", () => {
   });
 
   it("matches every server.registerTool call across MCP tool files with annotations", () => {
-    const files = ["src/mcp/tools.ts", "src/mcp/executionTools.ts", "src/mcp/lspTools.ts"];
+    const files = [
+      "src/mcp/tools.ts",
+      "src/mcp/executionTools.ts",
+      "src/mcp/lspTools.ts",
+      "src/mcp/gitContextTools.ts",
+    ];
     const registered = new Set<string>();
     const registerPattern = /server\.registerTool\(\s*"([a-z0-9_]+)"\s*,\s*\{([\s\S]*?)\}/g;
 
