@@ -15,8 +15,13 @@ export class ReadTracker {
     return this.entries.size;
   }
 
-  recordRead(displayPath: string, sha256: string): void {
-    const key = displayPath.replace(/\\/g, "/");
+  /** `scope` (e.g. a per-chat client key) keeps one chat's reads from satisfying another's read-before-edit. */
+  private keyOf(displayPath: string, scope?: string): string {
+    return `${scope ?? ""}\0${displayPath.replace(/\\/g, "/")}`;
+  }
+
+  recordRead(displayPath: string, sha256: string, scope?: string): void {
+    const key = this.keyOf(displayPath, scope);
     if (this.entries.has(key)) {
       this.entries.delete(key);
     } else if (this.entries.size >= this.maxEntries) {
@@ -28,8 +33,8 @@ export class ReadTracker {
     this.entries.set(key, sha256);
   }
 
-  check(displayPath: string, currentSha256: string): ReadCheckStatus {
-    const key = displayPath.replace(/\\/g, "/");
+  check(displayPath: string, currentSha256: string, scope?: string): ReadCheckStatus {
+    const key = this.keyOf(displayPath, scope);
     const recorded = this.entries.get(key);
     if (recorded === undefined) {
       return "never_read";

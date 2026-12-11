@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { isSensitivePath } from "../security/sensitivePathDetector.js";
 
 export interface SurgicalEditResult {
@@ -571,7 +572,19 @@ export interface DeletedDirectoryFile {
   contentBase64: string;
 }
 
+const editOwnerStorage = new AsyncLocalStorage<string | undefined>();
+
+/** Runs `fn` so every edit snapshot recorded inside it is owned by `clientKey` (per-chat undo). */
+export function runWithEditOwner<T>(
+  clientKey: string | undefined,
+  fn: () => Promise<T>,
+): Promise<T> {
+  return editOwnerStorage.run(clientKey, fn);
+}
+
 export interface EditSnapshot {
+  /** Chat that made the edit; undo/redo without a path only touches the caller's own edits. */
+  clientKey?: string;
   kind?: "file" | "directory";
   path: string;
   previousContent: string | null;
@@ -759,7 +772,18 @@ export class EditHistoryStore {
     }
   }
 
+  private stamp(snapshot: EditSnapshot): EditSnapshot {
+    if (snapshot.clientKey === undefined) {
+      const owner = editOwnerStorage.getStore();
+      if (owner !== undefined) {
+        snapshot.clientKey = owner;
+      }
+    }
+    return snapshot;
+  }
+
   record(snapshot: EditSnapshot): void {
+    this.stamp(snapshot);
     this.stack.push(snapshot);
     this.totalBytes += snapshotByteSize(snapshot);
     for (const r of this.redoStack) {
@@ -776,6 +800,7 @@ export class EditHistoryStore {
       return;
     }
     for (const s of snapshots) {
+      this.stamp(s);
       this.stack.push(s);
       this.totalBytes += snapshotByteSize(s);
     }
@@ -794,6 +819,7 @@ export class EditHistoryStore {
       return;
     }
     for (const s of snapshots) {
+      this.stamp(s);
       this.stack.push(s);
       this.totalBytes += snapshotByteSize(s);
     }
@@ -807,6 +833,7 @@ export class EditHistoryStore {
       return;
     }
     for (const s of snapshots) {
+      this.stamp(s);
       this.redoStack.push(s);
       this.totalBytes += snapshotByteSize(s);
     }
@@ -831,22 +858,24 @@ export class EditHistoryStore {
     return this.redoStack.length;
   }
 
-  popLatest(targetPath?: string): EditSnapshot | undefined {
-    if (!targetPath) {
-      const popped = this.stack.pop();
-      if (popped) {
-        this.schedulePersist();
-        this.notify();
-      }
-      return popped;
-    }
+  /** Legacy snapshots (no owner) and UI undo (no clientKey) match everything. */
+  private static owns(snap: EditSnapshot, clientKey?: string): boolean {
+    return !clientKey || !snap.clientKey || snap.clientKey === clientKey;
+  }
+
+  popLatest(targetPath?: string, clientKey?: string): EditSnapshot | undefined {
     for (let i = this.stack.length - 1; i >= 0; i--) {
-      if (this.stack[i].path === targetPath) {
-        const popped = this.stack.splice(i, 1)[0];
-        this.schedulePersist();
-        this.notify();
-        return popped;
+      const snap = this.stack[i];
+      if (!EditHistoryStore.owns(snap, clientKey)) {
+        continue;
       }
+      if (targetPath && snap.path !== targetPath) {
+        continue;
+      }
+      const popped = this.stack.splice(i, 1)[0];
+      this.schedulePersist();
+      this.notify();
+      return popped;
     }
     return undefined;
   }
@@ -854,16 +883,18 @@ export class EditHistoryStore {
   /**
    * Pops the most recent edit, or if the top entry has a `batchId` (and no `targetPath` is given),
    * pops all entries in that batch in reverse order so multi-file patches revert together.
+   * With `clientKey`, only that chat's edits are considered.
    */
-  popLatestBatch(targetPath?: string): EditSnapshot[] {
+  popLatestBatch(targetPath?: string, clientKey?: string): EditSnapshot[] {
     if (targetPath) {
+      // An explicit path means the caller named exactly what to undo, regardless of who edited it.
       const single = this.popLatest(targetPath);
       return single ? [single] : [];
     }
-    return this.popBatchFrom(this.stack);
+    return this.popBatchFrom(this.stack, clientKey);
   }
 
-  popLatestRedoBatch(targetPath?: string): EditSnapshot[] {
+  popLatestRedoBatch(targetPath?: string, clientKey?: string): EditSnapshot[] {
     if (targetPath) {
       for (let i = this.redoStack.length - 1; i >= 0; i--) {
         if (this.redoStack[i].path === targetPath) {
@@ -875,27 +906,31 @@ export class EditHistoryStore {
       }
       return [];
     }
-    return this.popBatchFrom(this.redoStack);
+    return this.popBatchFrom(this.redoStack, clientKey);
   }
 
-  private popBatchFrom(targetStack: EditSnapshot[]): EditSnapshot[] {
-    const top = targetStack[targetStack.length - 1];
-    if (!top) {
+  private popBatchFrom(targetStack: EditSnapshot[], clientKey?: string): EditSnapshot[] {
+    let topIdx = -1;
+    for (let i = targetStack.length - 1; i >= 0; i--) {
+      if (EditHistoryStore.owns(targetStack[i], clientKey)) {
+        topIdx = i;
+        break;
+      }
+    }
+    if (topIdx < 0) {
       return [];
     }
+    const top = targetStack[topIdx];
     if (!top.batchId) {
-      const popped = targetStack.pop();
-      if (popped) {
-        this.schedulePersist();
-        this.notify();
-        return [popped];
-      }
-      return [];
+      const popped = targetStack.splice(topIdx, 1)[0];
+      this.schedulePersist();
+      this.notify();
+      return [popped];
     }
     const batchId = top.batchId;
     const batch: EditSnapshot[] = [];
     for (let i = targetStack.length - 1; i >= 0; i--) {
-      if (targetStack[i].batchId === batchId) {
+      if (targetStack[i].batchId === batchId && EditHistoryStore.owns(targetStack[i], clientKey)) {
         batch.push(targetStack.splice(i, 1)[0]);
       }
     }

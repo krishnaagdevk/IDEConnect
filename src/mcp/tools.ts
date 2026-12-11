@@ -37,6 +37,7 @@ import {
   applySurgicalEdit,
   parseBeginPatch,
   type EditSnapshot,
+  runWithEditOwner,
 } from "../workspace/editing.js";
 import { applyContentThroughEditorIfOpen } from "../workspace/editorBridge.js";
 import { buildReadRequiredError } from "../workspace/readTracker.js";
@@ -68,6 +69,8 @@ export interface ToolHandlersContext {
   log: Logger;
   permissions: PermissionManager;
   getClientLabel: () => string;
+  /** Stable per-chat key (token + client name) for scoping read tracking and undo. */
+  getClientKey?: () => string;
   onToolCall?: (name: string) => void;
   getProjectHeaderName?: () => string | undefined;
   hubBaseDir?: string;
@@ -265,7 +268,11 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
           limit,
           ifNoneMatch: if_none_match,
         });
-        ctx.services.readTracker.recordRead(resolved.displayPath, formatted.sha256);
+        ctx.services.readTracker.recordRead(
+          resolved.displayPath,
+          formatted.sha256,
+          ctx.getClientKey?.(),
+        );
         return ok(formatted.text);
       });
     },
@@ -342,7 +349,11 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
               ifNoneMatch: entry.if_none_match,
               maxBytes: Math.min(24000, Math.max(1024, budget - used)),
             });
-            ctx.services.readTracker.recordRead(resolved.displayPath, formatted.sha256);
+            ctx.services.readTracker.recordRead(
+              resolved.displayPath,
+              formatted.sha256,
+              ctx.getClientKey?.(),
+            );
             results.push({
               path: resolved.displayPath,
               sha256: formatted.sha256,
@@ -1071,6 +1082,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
               ? cfg.get<string>("execution.defaultShell", "cmd")
               : undefined;
           const verifyRes = await executeChecks({
+            clientKey: ctx.getClientKey?.(),
             root: ctx.workspace.primary.root,
             cwd: ctx.workspace.primary.root,
             which: checks ?? ["typecheck", "test"],
@@ -1630,7 +1642,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
     async ({ path: filePath }) => {
       return runTool(ctx, "undo_edit", filePath ?? "(latest)", async () => {
         const target = filePath ? (await security().resolvePath(filePath)).displayPath : undefined;
-        const batch = editHistory.popLatestBatch(target);
+        const batch = editHistory.popLatestBatch(target, ctx.getClientKey?.());
         if (batch.length === 0) {
           return ok(
             target ? `No edit history found for ${target}.` : "No edit history available to undo.",
@@ -1667,7 +1679,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
     async ({ path: filePath }) => {
       return runTool(ctx, "redo_edit", filePath ?? "(latest)", async () => {
         const target = filePath ? (await security().resolvePath(filePath)).displayPath : undefined;
-        const batch = editHistory.popLatestRedoBatch(target);
+        const batch = editHistory.popLatestRedoBatch(target, ctx.getClientKey?.());
         if (batch.length === 0) {
           return ok(
             target ? `No undone edit found for ${target}.` : "No undone edit available to redo.",
@@ -2532,7 +2544,7 @@ function recordFileChange(
     });
   }
   if (input.expectedHashAfter) {
-    ctx.services.readTracker.recordRead(input.path, input.expectedHashAfter);
+    ctx.services.readTracker.recordRead(input.path, input.expectedHashAfter, ctx.getClientKey?.());
   }
   ctx.services.context.recordFileTouch(input.path, input.tool, client);
 }
@@ -2550,7 +2562,7 @@ function assertFileReadIfRequired(
     return;
   }
   const currentHash = contentSha256(currentContent);
-  const status = ctx.services.readTracker.check(displayPath, currentHash);
+  const status = ctx.services.readTracker.check(displayPath, currentHash, ctx.getClientKey?.());
   if (status !== "ok") {
     throw buildReadRequiredError(displayPath, status, currentContent, currentHash);
   }
@@ -2679,7 +2691,7 @@ export async function runTool(
       const result = await withDeadline(
         operation,
         deadlineMs,
-        () => runWithApprovalHeartbeat(heartbeat, fn),
+        () => runWithEditOwner(ctx.getClientKey?.(), () => runWithApprovalHeartbeat(heartbeat, fn)),
         { signal: extra?.signal },
       );
       const durationMs = Date.now() - started;

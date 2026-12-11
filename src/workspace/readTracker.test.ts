@@ -34,3 +34,17 @@ describe("ReadTracker", () => {
     assert.doesNotMatch(err.message, /line2/);
   });
 });
+
+import { test as scopedTest } from "node:test";
+import assert2 from "node:assert/strict";
+import { ReadTracker as ScopedReadTracker } from "./readTracker.js";
+
+scopedTest("ReadTracker scopes reads per client", () => {
+  const t = new ScopedReadTracker(10);
+  t.recordRead("a.ts", "h1", "grok");
+  assert2.equal(t.check("a.ts", "h1", "grok"), "ok");
+  assert2.equal(t.check("a.ts", "h1", "gemini"), "never_read");
+  t.recordRead("a.ts", "h2", "grok");
+  t.recordRead("a.ts", "h1", "gemini");
+  assert2.equal(t.check("a.ts", "h2", "gemini"), "stale");
+});

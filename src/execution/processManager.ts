@@ -69,6 +69,8 @@ type ProcessUpdateListener = (stream?: "out" | "err", chunk?: string) => void;
 
 interface ManagedProcess {
   id: string;
+  /** Chat (client key) that started it; used for per-client fairness. */
+  owner?: string;
   command: string;
   cwd: string;
   shell?: string;
@@ -137,16 +139,31 @@ export class ProcessManager {
     command: string,
     cwd: string,
     shell?: string,
+    owner?: string,
   ): { processId: string; pid: number | undefined; status: "running" } {
     this.pruneFinished();
     let runningCount = 0;
+    let ownRunning = 0;
+    let othersRunning = 0;
     for (const entry of this.processes.values()) {
       if (entry.status === "running") {
         runningCount++;
+        if (owner !== undefined && entry.owner === owner) {
+          ownRunning++;
+        } else if (owner !== undefined && entry.owner !== undefined) {
+          othersRunning++;
+        }
       }
     }
     if (runningCount >= this.limits.maxManagedProcesses) {
       throw new Error("Maximum managed process count reached.");
+    }
+    // Fair share: when another chat is also running work, one chat may hold at most half the slots.
+    const share = Math.max(1, Math.floor(this.limits.maxManagedProcesses / 2));
+    if (owner !== undefined && othersRunning > 0 && ownRunning >= share) {
+      throw new Error(
+        `This client already has ${ownRunning} running processes while others are active. Wait for one to finish or stop one.`,
+      );
     }
 
     const id = randomUUID();
@@ -163,6 +180,7 @@ export class ProcessManager {
 
     const entry: ManagedProcess = {
       id,
+      owner,
       command,
       cwd,
       shell,

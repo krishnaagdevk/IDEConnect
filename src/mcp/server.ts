@@ -30,6 +30,11 @@ import { isAllowedOrigin, readJsonBody, setCorsHeaders } from "./transport.js";
 import type { Logger } from "../logger.js";
 import { PermissionManager } from "../security/permissionManager.js";
 import {
+  ClientIdentityCache,
+  knownClientFromUserAgent,
+  normalizeClientKey,
+} from "./clientIdentity.js";
+import {
   extractClientInfoName,
   getMcpClientDisplayLabel,
   getMcpClientInfoName,
@@ -179,6 +184,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
   const workspace = services.workspace;
   let lastPrimaryUrlWarningDay = "";
   const idempotency = new IdempotencyStore();
+  const identityCache = new ClientIdentityCache();
   const requestIdStorage = new AsyncLocalStorage<string | undefined>();
   const sessionIdStorage = new AsyncLocalStorage<{ sessionId?: string }>();
   const oauth = new McpOAuthHandler({
@@ -235,9 +241,15 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
       return `${base} [${tokenName}]`;
     };
 
+    // Stable per-chat key (token + client name). Used for grants, read tracking and undo scoping,
+    // so Grok, Gemini and ChatGPT sharing one token still get separate state.
+    const resolveClientKey = (): string =>
+      normalizeClientKey(sessionClientName ?? getMcpClientInfoName(server) ?? tokenName);
+
     const resolvePrincipalKey = (): string => {
       const baseToken = tokenId ?? "primary";
-      return mcpSessionId ? `${baseToken}:${mcpSessionId}` : baseToken;
+      const base = mcpSessionId ? `${baseToken}:${mcpSessionId}` : baseToken;
+      return `${base}:${resolveClientKey()}`;
     };
 
     const permissions = new PermissionManager(
@@ -248,6 +260,8 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
       services.scriptApprovals,
       services.audit,
       resolvePrincipalKey,
+      services.portGrants,
+      services.processInputGrants,
     );
 
     const projectIdentity =
@@ -262,7 +276,16 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
       log,
       permissions,
       getClientLabel: resolveClientLabel,
-      onToolCall: (name) => log.info(`MCP tool invoked: ${name}`),
+      getClientKey: resolveClientKey,
+      onToolCall: (name) => {
+        log.info(`MCP tool invoked: ${name}`);
+        services.activeClients.touch({
+          clientKey: resolveClientKey(),
+          clientName: resolveClientLabel(),
+          tokenName,
+          lastTool: name,
+        });
+      },
       hubBaseDir: options.hubBaseDir,
       projectIdentity,
       getSessionId: () => sessionIdStorage.getStore()?.sessionId,
@@ -665,11 +688,23 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
       tokenProfile?: ToolProfile,
     ): Promise<void> => {
       const clientFromInit = extractClientInfoName(body);
+      const identityKey = ClientIdentityCache.keyFor(
+        tokenId,
+        String(req.headers["user-agent"] ?? ""),
+      );
+      if (clientFromInit) {
+        identityCache.remember(identityKey, clientFromInit);
+      }
+      const resolvedClientName =
+        clientFromInit ??
+        identityCache.get(identityKey) ??
+        tokenName ??
+        knownClientFromUserAgent(String(req.headers["user-agent"] ?? ""));
       const effectiveProfile =
         pathProfile ??
         tokenProfile ??
         options.toolProfile ??
-        selectDefaultProfileForClient(clientFromInit ?? tokenName);
+        selectDefaultProfileForClient(resolvedClientName);
       const reg = await readHubRegistry(options.hubBaseDir).catch(() => ({
         version: 1 as const,
         windows: {},
@@ -684,10 +719,8 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
         effectiveProfile,
         includeProjectParam,
       );
-      if (clientFromInit) {
-        setClientName(clientFromInit);
-      } else if (tokenName) {
-        setClientName(tokenName);
+      if (resolvedClientName) {
+        setClientName(resolvedClientName);
       }
       if (clientFromInit) {
         log.info(`MCP client (${clientFromInit}) using tool profile: ${effectiveProfile}`);
@@ -973,12 +1006,23 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
       tunnelHost = host;
     },
     listSessions() {
-      return [...sessions.entries()].map(([sessionId, entry]) => ({
+      const stateful = [...sessions.entries()].map(([sessionId, entry]) => ({
         sessionId,
         clientName: entry.clientName,
         tokenName: entry.tokenName,
         lastActivityAt: entry.lastActivityAt,
       }));
+      const seen = new Set(stateful.map((s) => normalizeClientKey(s.clientName ?? s.tokenName)));
+      const stateless = services.activeClients
+        .list()
+        .filter((c) => !seen.has(c.clientKey))
+        .map((c) => ({
+          sessionId: `client:${c.clientKey}`,
+          clientName: c.clientName,
+          tokenName: c.tokenName,
+          lastActivityAt: c.lastSeenAt,
+        }));
+      return [...stateful, ...stateless];
     },
     async stop() {
       if (sweepTimer) {

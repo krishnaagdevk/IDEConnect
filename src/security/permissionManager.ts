@@ -81,9 +81,6 @@ export class PermissionManager {
     PermissionManager.approvalQueue.reset();
   }
 
-  private readonly trustedProcessInputIds = new Set<string>();
-  private readonly allowedLocalPorts = new Set<string>();
-
   constructor(
     private readonly log: Logger,
     private readonly getClientLabel: () => string,
@@ -92,6 +89,8 @@ export class PermissionManager {
     private readonly scriptApprovals: ScriptApprovalStore = new ScriptApprovalStore(),
     private readonly audit?: AuditEngine,
     private readonly getPrincipalKey?: () => string,
+    private readonly allowedLocalPorts: Set<string> = new Set<string>(),
+    private readonly trustedProcessInputIds: Set<string> = new Set<string>(),
   ) {}
 
   private principalKey(): string {
@@ -861,7 +860,7 @@ export class PermissionManager {
           return fast;
         }
         const client = this.clientLabel();
-        const sessionKey = `${client}::${processId}`;
+        const sessionKey = `${this.principalKey()}::${processId}`;
         if (this.trustedProcessInputIds.has(sessionKey)) {
           this.logPermissionResult("send_process_input", processId, "granted");
           return "allow";
@@ -945,7 +944,7 @@ export class PermissionManager {
       { operation: "local_port", target: String(port), risk: "normal", isMutating: false },
       async (remainingMs) => {
         const client = this.clientLabel();
-        const key = `${client}::${port}`;
+        const key = `${this.principalKey()}::${port}`;
         if (this.isTurboMode() || this.allowedLocalPorts.has(key)) {
           return "allow";
         }

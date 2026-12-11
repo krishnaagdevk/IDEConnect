@@ -104,6 +104,7 @@ function registerRunCommand(server: McpServer, ctx: ToolHandlersContext): void {
             : undefined);
 
         const outcome = await ctx.services.jobs.runWithBudget({
+          owner: ctx.getClientKey?.(),
           key: `run_command::${absCwd}::${command}::${effectiveShell ?? ""}`,
           command,
           cwd: absCwd,
@@ -189,7 +190,12 @@ function registerProcessTools(server: McpServer, ctx: ToolHandlersContext): void
                 .get<string>("execution.defaultShell", "cmd")
             : undefined);
         try {
-          const started = ctx.services.processes.startProcess(command, absCwd, effectiveShell);
+          const started = ctx.services.processes.startProcess(
+            command,
+            absCwd,
+            effectiveShell,
+            ctx.getClientKey?.(),
+          );
           return okJson(started);
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : "Failed to start process.";
@@ -504,6 +510,8 @@ function registerDiagnostics(server: McpServer, ctx: ToolHandlersContext): void 
 }
 
 const lastFailedByRoot = new Map<string, string[]>();
+const failedKey = (ctx: ToolHandlersContext): string =>
+  `${ctx.getClientKey?.() ?? ""}::${ctx.workspace.primary.root}`;
 
 function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
   server.registerTool(
@@ -533,8 +541,7 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
         const project = await detectProject(ctx.workspace.primary.root);
         let cmd = await resolveTestCommand(ctx.workspace.primary.root, command, test);
         const effectiveTestName =
-          test_name ??
-          (rerun_failed ? lastFailedByRoot.get(ctx.workspace.primary.root)?.[0] : undefined);
+          test_name ?? (rerun_failed ? lastFailedByRoot.get(failedKey(ctx))?.[0] : undefined);
         cmd = buildTargetedTestCommand(cmd, project.kind, {
           file,
           testName: effectiveTestName,
@@ -550,6 +557,7 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
             ? cfg.get<string>("execution.defaultShell", "cmd")
             : undefined;
         const outcome = await ctx.services.jobs.runWithBudget({
+          owner: ctx.getClientKey?.(),
           key: `run_tests::${absCwd}::${cmd}`,
           command: cmd,
           cwd: absCwd,
@@ -569,9 +577,9 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
         }
         const summary = parseTestSummary(outcome.stdout, outcome.stderr);
         if (summary?.failedTests?.length) {
-          lastFailedByRoot.set(ctx.workspace.primary.root, summary.failedTests);
+          lastFailedByRoot.set(failedKey(ctx), summary.failedTests);
         } else if (outcome.success) {
-          lastFailedByRoot.delete(ctx.workspace.primary.root);
+          lastFailedByRoot.delete(failedKey(ctx));
         }
         ctx.services.context.recordCheckResult(outcome.success);
         const limitChars = clampMaxChars(max_chars, DEFAULT_COMMAND_MAX_CHARS);
@@ -635,6 +643,7 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
         const syncBudgetMs = getSyncBudgetMs();
 
         const res = await executeChecks({
+          clientKey: ctx.getClientKey?.(),
           root: ctx.workspace.primary.root,
           cwd: absCwd,
           which,
@@ -657,6 +666,7 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
           },
           runner: async (cmd, runCwd, stageTimeout) => {
             const outcome = await ctx.services.jobs.runWithBudget({
+              owner: ctx.getClientKey?.(),
               key: `run_checks::${runCwd}::${cmd}`,
               command: cmd,
               cwd: runCwd,

@@ -451,7 +451,7 @@ export function registerLspTools(server: McpServer, ctx: ToolHandlersContext): v
           tool: "replace_symbol",
           timestamp: Date.now(),
         });
-        ctx.services.readTracker.recordRead(resolved.displayPath, afterHash);
+        ctx.services.readTracker.recordRead(resolved.displayPath, afterHash, ctx.getClientKey?.());
         ctx.services.fileHistory?.recordChange({
           path: resolved.displayPath,
           before: snapshot,

@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { normalizeRelativePath } from "../security/sensitivePathDetector.js";
 import { contentSha256 } from "../filesystem/contentHash.js";
 import { throwIfDeadlineAborted } from "../core/deadline.js";
+import { withPathLock } from "./pathLock.js";
 
 export class WorkspacePathError extends Error {
   constructor(message: string) {
@@ -188,7 +189,17 @@ export class WorkspaceFilesystem {
   ): Promise<void> {
     throwIfDeadlineAborted();
     await this.resolveRelativePath(relativePath);
+    // Guard-check and write must be one critical section per file (several chats may edit at once).
+    return withPathLock(this.absolutePathForRelative(relativePath), () =>
+      this.writeFileAtomicLocked(relativePath, content, conflictGuard),
+    );
+  }
 
+  private async writeFileAtomicLocked(
+    relativePath: string,
+    content: string,
+    conflictGuard?: { expectedPrevious?: string; expectedContentHash?: string },
+  ): Promise<void> {
     if (conflictGuard?.expectedContentHash !== undefined) {
       const current = await this.readFileIfExists(relativePath);
       const currentHash = current === undefined ? undefined : contentSha256(current);
@@ -255,6 +266,12 @@ export class WorkspaceFilesystem {
 
   async createFileOnly(relativePath: string, content: string): Promise<void> {
     throwIfDeadlineAborted();
+    return withPathLock(this.absolutePathForRelative(relativePath), () =>
+      this.createFileOnlyLocked(relativePath, content),
+    );
+  }
+
+  private async createFileOnlyLocked(relativePath: string, content: string): Promise<void> {
     if (await this.fileExists(relativePath)) {
       throw new WorkspacePathError("File already exists. Use write_file to modify it.");
     }
