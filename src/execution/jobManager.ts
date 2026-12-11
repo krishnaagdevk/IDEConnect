@@ -233,15 +233,19 @@ export class JobManager {
     const out = this.processes.readOutput(jobId);
     const prevOut = job?.stdoutOffset ?? 0;
     const prevErr = job?.stderrOffset ?? 0;
-    const deltaStdout = redactSecrets(out.stdout.slice(prevOut));
-    const deltaStderr = redactSecrets(out.stderr.slice(prevErr));
+    const stillRunning = finalSummary?.status === "running";
+    // While running, hold back a partial trailing line so a secret split across two reads is
+    // redacted whole on the next poll instead of leaking in two halves.
+    const endOut = safeEmitEnd(out.stdout, prevOut, stillRunning);
+    const endErr = safeEmitEnd(out.stderr, prevErr, stillRunning);
+    const deltaStdout = redactSecrets(out.stdout.slice(prevOut, endOut));
+    const deltaStderr = redactSecrets(out.stderr.slice(prevErr, endErr));
 
     if (job) {
-      job.stdoutOffset = out.stdout.length;
-      job.stderrOffset = out.stderr.length;
+      job.stdoutOffset = endOut;
+      job.stderrOffset = endErr;
     }
 
-    const stillRunning = finalSummary?.status === "running";
     const exitCode = finalSummary?.exitCode ?? null;
     const status = stillRunning
       ? "running"
@@ -263,4 +267,17 @@ export class JobManager {
         : {}),
     };
   }
+}
+
+/** End index up to which `text` is safe to emit: whole lines only while the process still runs. */
+export function safeEmitEnd(text: string, from: number, running: boolean): number {
+  if (!running) {
+    return text.length;
+  }
+  const nl = text.lastIndexOf("\n");
+  if (nl >= from) {
+    return nl + 1;
+  }
+  // Very long unterminated line: emit all but a 256-char overlap so output is never stuck.
+  return text.length - from > 4096 ? text.length - 256 : from;
 }

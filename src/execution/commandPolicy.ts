@@ -57,8 +57,8 @@ const APPROVAL_PATTERNS: { pattern: RegExp; reason: string }[] = [
 ];
 
 const SAFE_TOOLING_PATTERNS: RegExp[] = [
-  /^\s*(?:npx\s+)?tsc\s+--noEmit\b/i,
-  /^\s*node\s+--check\b/i,
+  /^\s*(?:npx\s+)?tsc\s+--noEmit(?:\s+-p\s+[\w./\\-]+)?\s*$/i,
+  /^\s*node\s+--check\s+[\w./\\-]+\s*$/i,
   /^\s*node\s+--version\b/i,
   /^\s*npm\s+--version\b/i,
 ];
