@@ -338,6 +338,16 @@ function registerCommands(context: vscode.ExtensionContext): void {
         await openAuditLogPanel(appServices!.audit);
       }),
     ),
+    vscode.commands.registerCommand(
+      "workspacemcp.recover",
+      withBoot(async () => {
+        if (!connectionService) {
+          return;
+        }
+        const { runRecover } = await import("./ui/recover.js");
+        await runRecover(connectionService);
+      }),
+    ),
     vscode.commands.registerCommand("workspacemcp.sendProblemsToChat", async () => {
       const { sendProblemsToChat } = await import("./ui/shareToChat.js");
       await sendProblemsToChat();

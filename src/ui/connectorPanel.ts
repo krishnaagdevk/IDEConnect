@@ -1,6 +1,7 @@
 import { MCP_TOOL_DEFINITIONS, isToolInProfile } from "../mcp/toolDefinitions.js";
 import {
   renderConnectedClientsCard,
+  renderFreeTierTip,
   renderHealthCard,
   renderUrlChangedBadge,
 } from "./panelCards.js";
@@ -542,6 +543,18 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
         }
         break;
       }
+
+      case "recover":
+        await vscode.commands.executeCommand("workspacemcp.recover");
+        break;
+
+      case "sendProblemsToChat":
+        await vscode.commands.executeCommand("workspacemcp.sendProblemsToChat");
+        break;
+
+      case "sendTerminalToChat":
+        await vscode.commands.executeCommand("workspacemcp.sendTerminalToChat");
+        break;
 
       case "toggleTurboMode":
         await this.connectionService.toggleTurboMode();
@@ -2034,6 +2047,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
     return [
       renderUrlChangedBadge(Boolean(state.urlChanged)),
       renderConnectedClientsCard(sessions, Date.now()),
+      renderFreeTierTip(sessions),
       renderHealthCard({
         mcpRunning: state.mcpRunning,
         connectionMode: state.connectionMode,
@@ -2547,6 +2561,15 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
               <button class="secondary" data-action="copyKimiConfig" ${!endpointUrl ? "disabled" : ""}>Kimi CLI (mcp.json)</button>
             </div>
             <p class="helper-text" style="margin:0;">Upload <code>.kplugin</code> to Kimi Web, or paste <code>mcp.json</code> into <code>~/.kimi/mcp.json</code>.</p>
+          </div>
+        </div>
+
+        <div class="endpoint-card">
+          <div class="section-title">Fix problems with your chat</div>
+          <div class="btn-grid-2x2">
+            <button class="secondary" data-action="sendProblemsToChat" title="Copy VS Code Problems for a chat to fix">Send Problems</button>
+            <button class="secondary" data-action="sendTerminalToChat" title="Copy the active terminal output for a chat to fix">Send Terminal</button>
+            <button class="secondary" data-action="recover" title="Undo, file history, checkpoints">Recover…</button>
           </div>
         </div>
 

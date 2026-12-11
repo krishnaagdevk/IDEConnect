@@ -57,3 +57,14 @@ describe("client auth classification", () => {
     assert.match(text, /Address: https:\/\/x\/mcp\/core$/);
   });
 });
+
+import { test as statelessTest } from "node:test";
+import statelessAssert from "node:assert/strict";
+import { sessionMatchesClient as matchesClient } from "./wizardLogic.js";
+
+statelessTest("wizard verification recognises stateless chat summaries", () => {
+  // Shape produced for stateless clients: sessionId "client:<key>", clientName from clientInfo.
+  statelessAssert.equal(matchesClient("grok", { clientName: "Grok" }), true);
+  statelessAssert.equal(matchesClient("gemini-web", { clientName: "Gemini" }), true);
+  statelessAssert.equal(matchesClient("chatgpt", { clientName: "Gemini" }), false);
+});

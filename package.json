@@ -138,6 +138,10 @@
         "title": "WorkspaceMCP: Copy agent instructions"
       },
       {
+        "command": "workspacemcp.recover",
+        "title": "WorkspaceMCP: Recover (undo, history, checkpoints)"
+      },
+      {
         "command": "workspacemcp.sendProblemsToChat",
         "title": "WorkspaceMCP: Send Problems to Chat (Gemini / ChatGPT)"
       },

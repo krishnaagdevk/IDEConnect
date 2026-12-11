@@ -94,3 +94,18 @@ export function renderHealthCard(h: PanelHealth): string {
     <ul style="list-style:none;margin:6px 0 0 0;padding:0;display:flex;flex-direction:column;gap:3px;">${items.join("")}</ul>
   </details>`;
 }
+
+/** Shown when a Gemini chat is connected: its free tier gives each reply only a few tool calls. */
+export function renderFreeTierTip(sessions: PanelSession[]): string {
+  const hasGemini = sessions.some((s) =>
+    /gemini|google/i.test(`${s.clientName ?? ""} ${s.tokenName ?? ""}`),
+  );
+  if (!hasGemini) {
+    return "";
+  }
+  return `<div role="note" style="${CARD}">
+    <strong>Tip for Gemini (free tier)</strong>
+    <p class="helper-text" style="margin:4px 0 6px 0;">Gemini runs out of tool calls inside one reply and then says it "cannot access" your files. Ask for <strong>one small task per message</strong> (for example "scan src/mcp/tools.ts and list bugs") and start a <strong>new chat</strong> for each task. It should call <code>start_session</code> first and use <code>edit_file</code>, <code>apply_patch</code> or <code>create_file</code> to write.</p>
+    <button class="secondary" style="width:auto;padding:4px 10px;font-size:11px;" data-action="copySetupPrompt">Copy starter prompt</button>
+  </div>`;
+}

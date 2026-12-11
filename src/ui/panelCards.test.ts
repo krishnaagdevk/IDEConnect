@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   formatAgo,
+  renderFreeTierTip,
   renderConnectedClientsCard,
   renderHealthCard,
   renderUrlChangedBadge,
@@ -47,4 +48,16 @@ test("health card reports tunnel, tools and errors", () => {
   assert.match(html, /lite 17 · core 40 · full 60/);
   assert.match(html, /Turbo ON/);
   assert.match(html, /boom &lt;b&gt;/);
+});
+
+test("free-tier tip only appears when a Gemini chat is connected", () => {
+  assert.equal(renderFreeTierTip([{ clientName: "Grok", lastActivityAt: 0 }]), "");
+  assert.match(
+    renderFreeTierTip([{ clientName: "Gemini", lastActivityAt: 0 }]),
+    /one small task per message/,
+  );
+  assert.match(
+    renderFreeTierTip([{ tokenName: "gemini-web", lastActivityAt: 0 }]),
+    /Tip for Gemini/,
+  );
 });
