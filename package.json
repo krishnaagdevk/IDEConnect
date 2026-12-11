@@ -842,7 +842,7 @@
     "diff": "^9.0.0",
     "node-diff3": "^4.0.0",
     "sql.js": "^1.14.2",
-    "zod": "^3.24.0"
+    "zod": "^4.6.7"
   },
   "capabilities": {
     "untrustedWorkspaces": {

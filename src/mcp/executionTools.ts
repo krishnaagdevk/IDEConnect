@@ -829,7 +829,7 @@ function registerHttpRequest(server: McpServer, ctx: ToolHandlersContext): void 
       inputSchema: {
         method: z.string(),
         url: z.string(),
-        headers: z.record(z.string()).optional(),
+        headers: z.record(z.string(), z.string()).optional(),
         body: z.string().optional(),
         timeout_ms: z.number().int().positive().optional(),
         max_chars: z
