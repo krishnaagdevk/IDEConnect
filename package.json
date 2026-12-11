@@ -4,8 +4,8 @@
   "description": "WorkspaceMCP for VS Code: connect Claude, ChatGPT, Gemini, and other MCP clients to your workspace with authenticated tools for files, git, terminal, tests, and diagnostics.",
   "version": "1.1.0",
   "publisher": "krishnaagarwal",
-  "license": "LICENSE",
-  "homepage": "",
+  "license": "MIT",
+  "homepage": "https://github.com/krishnaagarwal/workspace-mcp#readme",
   "repository": {
     "type": "git",
     "url": "https://github.com/krishnaagarwal/workspace-mcp.git"
@@ -15,7 +15,6 @@
   },
   "icon": "public/workspacemcp.png",
   "keywords": [
-    "workspacemcp",
     "workspacemcp",
     "mcp",
     "model context protocol",

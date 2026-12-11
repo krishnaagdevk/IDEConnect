@@ -1,3 +1,4 @@
+import { isInsideRoot } from "../workspace/pathInside.js";
 import * as path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as vscode from "vscode";
@@ -1143,8 +1144,7 @@ function severityLabel(sev: vscode.DiagnosticSeverity): string {
 }
 
 function isPathInsideRoot(fsPath: string, root: string): boolean {
-  const rel = path.relative(root, fsPath);
-  return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
+  return isInsideRoot(root, fsPath);
 }
 
 function relativeToWorkspace(fsPath: string, roots: string[]): string {

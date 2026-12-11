@@ -5,6 +5,7 @@ import { normalizeRelativePath } from "../security/sensitivePathDetector.js";
 import { contentSha256 } from "../filesystem/contentHash.js";
 import { throwIfDeadlineAborted } from "../core/deadline.js";
 import { withPathLock } from "./pathLock.js";
+import { isInsideRoot } from "./pathInside.js";
 
 export class WorkspacePathError extends Error {
   constructor(message: string) {
@@ -615,11 +616,7 @@ async function pathIsDirectory(fsApi: WorkspaceFilesystem, relativePath: string)
 }
 
 function isPathInside(root: string, target: string): boolean {
-  const relative = path.relative(root, target);
-  return (
-    relative === "" ||
-    (relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative))
-  );
+  return isInsideRoot(root, target);
 }
 
 export function workspaceFolderName(root: string): string {

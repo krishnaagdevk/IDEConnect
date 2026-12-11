@@ -1,3 +1,4 @@
+import { relativeInsideRoot } from "../../workspace/pathInside.js";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import type { AppServices } from "../../core/appServices.js";
@@ -884,8 +885,8 @@ export class FileHistoryController implements vscode.Disposable {
     const target = path.resolve(uri.fsPath);
     for (const root of this.services.workspace.roots) {
       const rootAbs = path.resolve(root.path);
-      const rel = path.relative(rootAbs, target);
-      if (rel && rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel)) {
+      const rel = relativeInsideRoot(rootAbs, target);
+      if (rel) {
         const norm = rel.replace(/\\/g, "/");
         return this.services.workspace.roots.length > 1 ? `${root.name}/${norm}` : norm;
       }

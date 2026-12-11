@@ -1,5 +1,5 @@
+import { relativeInsideRoot } from "../workspace/pathInside.js";
 import * as fs from "node:fs/promises";
-import * as path from "node:path";
 import * as vscode from "vscode";
 import { WorkspaceMCPError } from "../core/errors.js";
 import { WorkspacePathError } from "../workspace/filesystem.js";
@@ -51,8 +51,8 @@ export class SecurityEngine {
       const abs = await resolved.fs.resolveRelativePath(resolved.relativePath);
       const realAbs = await fs.realpath(abs).catch(() => abs);
       const rootReal = await fs.realpath(resolved.fs.root).catch(() => resolved.fs.root);
-      const rel = path.relative(rootReal, realAbs);
-      if (rel && rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel)) {
+      const rel = relativeInsideRoot(rootReal, realAbs);
+      if (rel) {
         return normalizeRelativePath(rel);
       }
       return undefined;
