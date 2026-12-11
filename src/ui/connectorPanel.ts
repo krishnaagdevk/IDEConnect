@@ -1,3 +1,9 @@
+import { MCP_TOOL_DEFINITIONS, isToolInProfile } from "../mcp/toolDefinitions.js";
+import {
+  renderConnectedClientsCard,
+  renderHealthCard,
+  renderUrlChangedBadge,
+} from "./panelCards.js";
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { PermissionManager } from "../security/permissionManager.js";
@@ -47,6 +53,8 @@ export interface ConnectorPanelState {
   redoableEditCount?: number;
   warning?: string;
   error?: string;
+  /** Set when the public URL changed and the user has not copied the new one yet. */
+  urlChanged?: boolean;
 }
 
 export { formatFriendlyError, type FriendlyError };
@@ -74,6 +82,16 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
     | { value: Awaited<ReturnType<ConnectionService["getProjectContext"]>>; expiresAt: number }
     | undefined;
   private currentStep: PanelViewStep = "welcome";
+  /** Keeps "connected chats … 12s ago" fresh while the running screen is visible. */
+  private readonly clientsTicker: ReturnType<typeof setInterval> = (() => {
+    const t = setInterval(() => {
+      if (this.currentStep === "running") {
+        this.update();
+      }
+    }, 10_000);
+    t.unref?.();
+    return t;
+  })();
   private context: vscode.ExtensionContext | undefined;
   private connectionService: ConnectionService | undefined;
   private ensureBoot: (() => Promise<void>) | undefined;
@@ -783,6 +801,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       projectContext,
       recentActivity,
       connectedSessions,
+      extraCardsHtml: this.buildExtraCards(state, connectedSessions),
     };
 
     for (const webview of this.getActiveWebviews()) {
@@ -830,6 +849,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
     projectContext: ProjectContext;
     recentActivity: ActivityEvent[];
     connectedSessions: McpSessionSummary[];
+    extraCardsHtml?: string;
   }): string {
     const {
       logoUri,
@@ -864,6 +884,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       projectContext,
       recentActivity,
       connectedSessions,
+      extraCardsHtml,
     } = data;
 
     const scriptNonce = randomBytes(16).toString("base64");
@@ -1765,6 +1786,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       projectContext,
       recentActivity,
       connectedSessions,
+      extraCardsHtml,
     })}
   </div>
   <script nonce="${scriptNonce}">
@@ -1985,6 +2007,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
     projectContext: ProjectContext;
     recentActivity: ActivityEvent[];
     connectedSessions: McpSessionSummary[];
+    extraCardsHtml?: string;
   }): string {
     switch (data.step) {
       case "welcome":
@@ -1999,6 +2022,29 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       default:
         return this.renderRunningView(data);
     }
+  }
+
+  /** Cards shown on the Connect tab: URL-changed alert, connected chats, health. */
+  private buildExtraCards(state: ConnectorPanelState, sessions: McpSessionSummary[]): string {
+    const counts = { lite: 0, core: 0, full: MCP_TOOL_DEFINITIONS.length };
+    for (const t of MCP_TOOL_DEFINITIONS) {
+      if (isToolInProfile(t.name, "lite")) counts.lite++;
+      if (isToolInProfile(t.name, "core")) counts.core++;
+    }
+    return [
+      renderUrlChangedBadge(Boolean(state.urlChanged)),
+      renderConnectedClientsCard(sessions, Date.now()),
+      renderHealthCard({
+        mcpRunning: state.mcpRunning,
+        connectionMode: state.connectionMode,
+        publicProvider: state.publicProvider,
+        publicUrl: state.publicUrl,
+        toolCounts: counts,
+        lastError: state.error,
+        turboOn: Boolean(state.turboMode),
+        sessionCount: sessions.length,
+      }),
+    ].join("\n");
   }
 
   private renderWelcomeView(logoUri: string): string {
@@ -2238,6 +2284,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
     projectContext: ProjectContext;
     recentActivity: ActivityEvent[];
     connectedSessions: McpSessionSummary[];
+    extraCardsHtml?: string;
   }): string {
     const {
       mcpRunning,
@@ -2262,6 +2309,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       projectContext,
       recentActivity,
       connectedSessions,
+      extraCardsHtml,
     } = data;
     const undoLabel = lastEditedFile
       ? `↩ Undo: ${lastEditedFile.split("/").pop() ?? lastEditedFile}${undoableEditCount > 1 ? ` (${undoableEditCount})` : ""}`
@@ -2414,6 +2462,8 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
           </div>
           <button class="secondary" style="width:auto;padding:4px 8px;font-size:11px;" data-action="goToStep" data-step="setup">Switch Mode</button>
         </div>
+
+        ${extraCardsHtml ?? ""}
 
         <div class="endpoint-card">
           <div class="section-title">Connector URL</div>
@@ -2711,6 +2761,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
   }
 
   dispose(): void {
+    clearInterval(this.clientsTicker);
     if (this.renderDebounceTimer) {
       clearTimeout(this.renderDebounceTimer);
       this.renderDebounceTimer = undefined;

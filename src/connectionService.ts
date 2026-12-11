@@ -156,6 +156,7 @@ export class ConnectionService {
       redoableEditCount: this.services.editHistory.redoSize,
       warning: this.lastWarning,
       error: this.lastError,
+      urlChanged: this.urlChanged,
     };
   }
 
@@ -576,6 +577,8 @@ export class ConnectionService {
    * Remembers the public URL across restarts and tells you when it changed, because every chat
    * still pointing at the old address will fail until you update it.
    */
+  private urlChanged = false;
+
   private noteConnectorUrl(url: string | undefined): void {
     if (!url) {
       return;
@@ -587,6 +590,7 @@ export class ConnectionService {
       return;
     }
     this.log.warn(`Public URL changed: ${previous} -> ${url}`);
+    this.urlChanged = true;
     this.lastWarning =
       "Public URL changed. Update it in every connected chat (Grok, Gemini, ChatGPT…). A ngrok static domain keeps it stable.";
     this.panel.update();
@@ -767,6 +771,8 @@ export class ConnectionService {
       return;
     }
     await vscode.env.clipboard.writeText(this.connectorUrl);
+    this.urlChanged = false;
+    this.panel.update();
     vscode.window.showInformationMessage("WorkspaceMCP connector URL copied to clipboard.");
   }
 
