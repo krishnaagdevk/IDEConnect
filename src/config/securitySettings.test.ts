@@ -17,6 +17,7 @@ describe("package.json security settings scope", () => {
     const requiredMachineKeys = [
       "workspacemcp.autonomy",
       "workspacemcp.turboMode",
+      "workspacemcp.turbo.autoOffMinutes",
       "workspacemcp.mcp.requireAuth",
       "workspacemcp.mcp.port",
       "workspacemcp.ngrok.enabled",

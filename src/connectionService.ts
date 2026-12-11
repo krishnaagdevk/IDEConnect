@@ -99,6 +99,7 @@ export class ConnectionService {
     this.statusBar = statusBar;
     this.panel = panel;
     context.subscriptions.push(this.log);
+    this.refreshTurboIndicator();
   }
 
   getPublicConnectorUrl(): string | undefined {
@@ -220,6 +221,41 @@ export class ConnectionService {
     );
   }
 
+  private turboOffAt: number | undefined;
+  private turboTimer: ReturnType<typeof setInterval> | undefined;
+
+  /** Syncs the status bar with Turbo state and runs the optional auto-off timer. */
+  refreshTurboIndicator(): void {
+    const on = this.isTurboMode();
+    if (!on) {
+      this.turboOffAt = undefined;
+    }
+    if (on && this.turboOffAt === undefined) {
+      const minutes = vscode.workspace
+        .getConfiguration("workspacemcp")
+        .get<number>("turbo.autoOffMinutes", 0);
+      if (Number.isFinite(minutes) && minutes > 0) {
+        this.turboOffAt = Date.now() + minutes * 60_000;
+      }
+    }
+    if (this.turboOffAt !== undefined && !this.turboTimer) {
+      this.turboTimer = setInterval(() => {
+        if (this.turboOffAt !== undefined && Date.now() >= this.turboOffAt) {
+          this.turboOffAt = undefined;
+          void this.toggleTurboMode();
+          return;
+        }
+        this.refreshTurboIndicator();
+      }, 30_000);
+      this.turboTimer.unref?.();
+    }
+    if (this.turboOffAt === undefined && this.turboTimer) {
+      clearInterval(this.turboTimer);
+      this.turboTimer = undefined;
+    }
+    this.statusBar.setTurbo(on, this.turboOffAt ? this.turboOffAt - Date.now() : undefined);
+  }
+
   async toggleTurboMode(): Promise<boolean> {
     const next = !this.isTurboMode();
     const cfg = vscode.workspace.getConfiguration("workspacemcp");
@@ -247,7 +283,7 @@ export class ConnectionService {
       })
       .catch(() => undefined);
     this.log.info(`Turbo Mode ${next ? "ENABLED" : "DISABLED"}`);
-    this.statusBar.setTurboCountdown(undefined);
+    this.refreshTurboIndicator();
     this.panel.update();
     vscode.window.showInformationMessage(
       next
@@ -1120,7 +1156,11 @@ export class ConnectionService {
   }
 
   async dispose(): Promise<void> {
-    this.statusBar.setTurboCountdown(undefined);
+    if (this.turboTimer) {
+      clearInterval(this.turboTimer);
+      this.turboTimer = undefined;
+    }
+    this.statusBar.setTurbo(false);
     await this.stopInternal();
   }
 

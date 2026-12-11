@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { turboIndicator } from "./turboIndicator.js";
 import { PermissionManager } from "../security/permissionManager.js";
 
 export type ConnectionStatus =
@@ -26,14 +27,15 @@ export class StatusBarController {
     this.setStatus("stopped");
   }
 
-  setTurboCountdown(remainingMs: number | undefined): void {
-    if (remainingMs === undefined || remainingMs <= 0) {
+  /** Shows "Turbo ON" (with a countdown when auto-off is set), or hides the item. */
+  setTurbo(on: boolean, remainingMs?: number): void {
+    const ind = turboIndicator(on, remainingMs);
+    if (!ind) {
       this.turboItem.hide();
       return;
     }
-    const mins = Math.max(1, Math.ceil(remainingMs / 60_000));
-    this.turboItem.text = `$(zap) Turbo: ${mins}m`;
-    this.turboItem.tooltip = `WorkspaceMCP Turbo Mode active (~${mins} min remaining). Click to disable.`;
+    this.turboItem.text = ind.text;
+    this.turboItem.tooltip = ind.tooltip;
     this.turboItem.show();
   }
 

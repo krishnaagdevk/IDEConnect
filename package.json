@@ -501,6 +501,13 @@
           "description": "Deprecated alias for workspacemcp.autonomy = 'full'.",
           "scope": "machine"
         },
+        "workspacemcp.turbo.autoOffMinutes": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "Turn Turbo Mode off automatically after this many minutes (0 = never). The timer starts when Turbo is on.",
+          "scope": "machine"
+        },
         "workspacemcp.autonomy": {
           "type": "string",
           "enum": [

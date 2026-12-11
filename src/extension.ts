@@ -528,6 +528,13 @@ async function ensureBoot(context: vscode.ExtensionContext): Promise<void> {
           if (e.affectsConfiguration("workspacemcp")) {
             appServices?.refreshConfig();
           }
+          if (
+            e.affectsConfiguration("workspacemcp.autonomy") ||
+            e.affectsConfiguration("workspacemcp.turboMode") ||
+            e.affectsConfiguration("workspacemcp.turbo")
+          ) {
+            connectionService?.refreshTurboIndicator();
+          }
           if (e.affectsConfiguration("workspacemcp.ngrok.authtoken")) {
             void (async () => {
               const config = vscode.workspace.getConfiguration("workspacemcp");
