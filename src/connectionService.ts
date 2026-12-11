@@ -3,6 +3,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { Logger } from "./logger.js";
 import type { McpHttpServerHandle, McpSessionSummary } from "./mcp/server.js";
+import { detectUrlChange, restartProviderOrder } from "./tunnel/urlChange.js";
 import { probeMcpEndpoint } from "./mcp/selfTest.js";
 import type { ActivityBus } from "./audit/activityBus.js";
 import { resolveNgrokStaticDomain, staticDomainSource } from "./ngrok/config.js";
@@ -517,6 +518,7 @@ export class ConnectionService {
       this.syncTunnelHost();
       this.applyConnectedUi(usedPublicTunnel);
       if (usedPublicTunnel) {
+        this.noteConnectorUrl(this.connectorUrl);
         this.startHealthLoop();
       } else {
         this.stopHealthLoop();
@@ -532,6 +534,43 @@ export class ConnectionService {
     } finally {
       this.starting = false;
     }
+  }
+
+  /**
+   * Remembers the public URL across restarts and tells you when it changed, because every chat
+   * still pointing at the old address will fail until you update it.
+   */
+  private noteConnectorUrl(url: string | undefined): void {
+    if (!url) {
+      return;
+    }
+    const key = "workspacemcp.lastPublicUrl";
+    const previous = this.context.globalState.get<string>(key);
+    void this.context.globalState.update(key, url);
+    if (!detectUrlChange(previous, url)) {
+      return;
+    }
+    this.log.warn(`Public URL changed: ${previous} -> ${url}`);
+    this.lastWarning =
+      "Public URL changed. Update it in every connected chat (Grok, Gemini, ChatGPT…). A ngrok static domain keeps it stable.";
+    this.panel.update();
+    void this.services.audit
+      .record({
+        operation: "tunnel.urlChanged",
+        result: "ALLOWED",
+        decision: "policy",
+        detail: "Public URL changed; connected chats must be updated",
+      })
+      .catch(() => undefined);
+    void vscode.window
+      .showWarningMessage(this.lastWarning, "Copy new URL", "Open ngrok docs")
+      .then((c) => {
+        if (c === "Copy new URL") {
+          void this.copyConnectorUrl();
+        } else if (c === "Open ngrok docs") {
+          void vscode.env.openExternal(vscode.Uri.parse(SETUP_DOCS_URL));
+        }
+      });
   }
 
   /** Lets the MCP server accept browser requests (OAuth sign-in form) from the public tunnel host. */
@@ -1207,6 +1246,7 @@ export class ConnectionService {
         this.statusBar.setStatus("connected", this.connectorUrl);
         this.panel.update();
         this.log.info(`Hub reconnected: ${this.connectorUrl}`);
+        this.noteConnectorUrl(this.connectorUrl);
         return;
       }
 
@@ -1214,37 +1254,37 @@ export class ConnectionService {
         await this.tunnel.stop().catch(() => undefined);
         this.tunnel = undefined;
       }
-      const publicProvider = config.get<PublicTunnelProvider>("public.provider", "ngrok");
-      if (publicProvider === "cloudflare") {
-        const { startCloudflareQuickTunnel } = await import("./cloudflare/quickTunnel.js");
-        this.tunnel = await startCloudflareQuickTunnel(
-          this.mcp.port,
-          this.log,
-          config.get<string>("cloudflared.path", ""),
-        );
-      } else {
-        const authtoken = await resolveNgrokAuthtokenSecure(
-          this.context,
-          config.get<string>("ngrok.authtoken", ""),
-        );
-        if (!authtoken) {
-          throw new Error("ngrok authtoken not configured");
+      const configuredProvider = config.get<PublicTunnelProvider>("public.provider", "ngrok");
+      const authtoken = await resolveNgrokAuthtokenSecure(
+        this.context,
+        config.get<string>("ngrok.authtoken", ""),
+      );
+      // Restart whatever was actually running (startup may have fallen back to Cloudflare),
+      // then the other provider, instead of blindly using the configured one.
+      const order = restartProviderOrder(
+        this.publicProvider,
+        configuredProvider,
+        Boolean(authtoken),
+      );
+      const failures: string[] = [];
+      let restarted = false;
+      for (const provider of order) {
+        const attempt = await this.tryDirectTunnel(provider, this.mcp.port, config, authtoken);
+        if (attempt.ok) {
+          restarted = true;
+          break;
         }
-        const staticDomain = resolveNgrokStaticDomain(config.get<string>("ngrok.domain", ""));
-        const allowEphemeralFallback = config.get<boolean>("ngrok.allowEphemeralFallback", false);
-        const { startNgrokTunnel } = await import("./ngrok/tunnel.js");
-        this.tunnel = await startNgrokTunnel(
-          this.mcp.port,
-          { authtoken, staticDomain, allowEphemeralFallback },
-          this.log,
-        );
+        failures.push(attempt.reason);
       }
-      this.connectorUrl = this.tunnel.connectorUrl;
+      if (!restarted) {
+        throw new Error(failures.join(" ") || "no public tunnel provider available");
+      }
       this.consecutiveTunnelFailures = 0;
       this.syncTunnelHost();
       this.statusBar.setStatus("connected", this.connectorUrl);
       this.panel.update();
       this.log.info(`Public tunnel reconnected: ${this.connectorUrl}`);
+      this.noteConnectorUrl(this.connectorUrl);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       this.log.error(`Tunnel reconnect failed: ${msg}`);
