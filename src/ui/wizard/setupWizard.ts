@@ -23,10 +23,10 @@ function describeClient(spec: WizardClientSpec): string {
 export async function runSetupWizard(service: ConnectionService): Promise<void> {
   if (!service.isRunning) {
     const start = await vscode.window.showInformationMessage(
-      "WorkspaceMCP is not running yet. Start it to connect an AI client.",
-      "Start WorkspaceMCP",
+      "IDEConnect is not running yet. Start it to connect an AI client.",
+      "Start IDEConnect",
     );
-    if (start !== "Start WorkspaceMCP") {
+    if (start !== "Start IDEConnect") {
       return;
     }
     await service.start();
@@ -55,12 +55,12 @@ export async function runSetupWizard(service: ConnectionService): Promise<void> 
   const isPublic = service.getPanelState().connectionMode === "public";
   if (spec.defaultReachability === "public" && !isPublic) {
     const choice = await vscode.window.showWarningMessage(
-      `${spec.label} runs in the cloud, so it needs a public HTTPS address. WorkspaceMCP is only reachable locally right now.`,
+      `${spec.label} runs in the cloud, so it needs a public HTTPS address. IDEConnect is only reachable locally right now.`,
       "Set up ngrok",
       "Continue anyway",
     );
     if (choice === "Set up ngrok") {
-      await vscode.commands.executeCommand("workspacemcp.configureNgrok");
+      await vscode.commands.executeCommand("ideconnect.configureNgrok");
       return;
     }
     if (choice !== "Continue anyway") {
@@ -75,9 +75,7 @@ export async function runSetupWizard(service: ConnectionService): Promise<void> 
     useUrlToken: usesUrlToken(spec) || spec.id === "other",
   });
   if (!endpoint) {
-    vscode.window.showWarningMessage(
-      "No connector address available yet. Start WorkspaceMCP first.",
-    );
+    vscode.window.showWarningMessage("No connector address available yet. Start IDEConnect first.");
     return;
   }
 
@@ -101,7 +99,7 @@ export async function runSetupWizard(service: ConnectionService): Promise<void> 
   await doCopy();
 
   const tokenNote = usesOAuthSignIn(spec)
-    ? "\n\nWhen the sign-in page asks for the WorkspaceMCP token, use “Copy sign-in token” and paste it."
+    ? "\n\nWhen the sign-in page asks for the IDEConnect token, use “Copy sign-in token” and paste it."
     : usesUrlToken(spec)
       ? "\n\nThe personal URL contains a secret. Keep it private; revoke it from the sidebar if it leaks."
       : "";
@@ -117,7 +115,7 @@ export async function runSetupWizard(service: ConnectionService): Promise<void> 
     if (choice === copyPrimary) {
       await doCopy();
     } else if (choice === copyToken) {
-      await vscode.commands.executeCommand("workspacemcp.copyAuthToken");
+      await vscode.commands.executeCommand("ideconnect.copyAuthToken");
     } else if (choice === verify) {
       break;
     } else {
@@ -154,7 +152,7 @@ async function verifyConnection(service: ConnectionService, spec: WizardClientSp
       "Open Live Activity",
     );
     if (action) {
-      await vscode.commands.executeCommand("workspacemcp.activityFeed.focus");
+      await vscode.commands.executeCommand("ideconnect.activityFeed.focus");
     }
     return;
   }

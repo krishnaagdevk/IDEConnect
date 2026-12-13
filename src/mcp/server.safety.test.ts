@@ -439,8 +439,8 @@ describe("Token scope and identity through the Hub", () => {
   }
 
   const viaHub = {
-    "x-workspacemcp-hub-secret": HUB_SECRET,
-    "x-workspacemcp-project-slug": "test-workspace",
+    "x-ideconnect-hub-secret": HUB_SECRET,
+    "x-ideconnect-project-slug": "test-workspace",
   };
   const edit = {
     name: "edit_file",
@@ -676,7 +676,7 @@ describe("workspace-auto default and master token in URLs", () => {
     ["directly", {}],
     [
       "through the Hub",
-      { "x-workspacemcp-hub-secret": "hub-secret-test", "x-workspacemcp-project-slug": "p" },
+      { "x-ideconnect-hub-secret": "hub-secret-test", "x-ideconnect-project-slug": "p" },
     ],
   ] as const) {
     it(`reports a master token in the URL ${label}, not other tokens`, async () => {

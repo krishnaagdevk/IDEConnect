@@ -1,4 +1,4 @@
-# WorkspaceMCP cross-platform CI
+# IDEConnect cross-platform CI
 
 GitHub Actions workflow: [`.github/workflows/ci-cross-platform.yml`](../.github/workflows/ci-cross-platform.yml)
 

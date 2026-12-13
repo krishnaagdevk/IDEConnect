@@ -25,7 +25,7 @@ function runStep(name, cmd, args, env = {}) {
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";
 
-console.log(`WorkspaceMCP CI — ${osLabel}`);
+console.log(`IDEConnect CI — ${osLabel}`);
 
 runStep("Typecheck", npm, ["run", "typecheck"]);
 runStep("Test 3–5,7 unit+integration (headless)", npm, ["test"]);
@@ -47,4 +47,4 @@ if (process.env.CI === "true") {
 runStep("Test 2a ngrok tunnel", "npx", ["tsx", "scripts/ci/test-tunnel-ngrok.mjs"]);
 runStep("Test 2b Cloudflare quick tunnel", "npx", ["tsx", "scripts/ci/test-tunnel-cloudflare.mjs"]);
 
-console.log(`\nWorkspaceMCP CI completed successfully on ${osLabel}\n`);
+console.log(`\nIDEConnect CI completed successfully on ${osLabel}\n`);

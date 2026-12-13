@@ -3,7 +3,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { promisify } from "node:util";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 import { isSensitivePath } from "../security/sensitivePathDetector.js";
 
 const execFileAsync = promisify(execFile);
@@ -71,7 +71,7 @@ async function assertGitRepo(cwd: string): Promise<void> {
       throw new Error("not inside work tree");
     }
   } catch {
-    throw new WorkspaceMCPError(
+    throw new IDEConnectError(
       "NOT_A_GIT_REPO",
       "Workspace is not a git repository. Use undo_edit to revert recent file changes.",
     );
@@ -101,7 +101,7 @@ async function pruneOldCheckpoints(cwd: string): Promise<void> {
 }
 
 /**
- * Creates a non-destructive git checkpoint under `refs/workspacemcp/checkpoints/<ts>-<label>`
+ * Creates a non-destructive git checkpoint under `refs/ideconnect/checkpoints/<ts>-<label>`
  * using a temporary GIT_INDEX_FILE so the user's index and stash are never touched.
  * Captures untracked non-ignored files and excludes sensitive paths.
  */
@@ -110,7 +110,7 @@ export async function createCheckpoint(cwd: string, label: string): Promise<GitC
   const cleanLabel = label.replace(/[^A-Za-z0-9_.-]/g, "-").slice(0, 40) || "checkpoint";
   const ts = Date.now();
   const id = `${ts}-${cleanLabel}`;
-  const ref = `refs/workspacemcp/checkpoints/${id}`;
+  const ref = `refs/ideconnect/checkpoints/${id}`;
 
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "lb-ckpt-idx-"));
   const tmpIndex = path.join(tmpDir, "index");
@@ -149,8 +149,8 @@ export async function createCheckpoint(cwd: string, label: string): Promise<GitC
 
     const tree = await runGit(cwd, ["write-tree"], env);
     const commitArgs = hasHead
-      ? ["commit-tree", tree, "-p", "HEAD", "-m", `workspacemcp checkpoint: ${cleanLabel}`]
-      : ["commit-tree", tree, "-m", `workspacemcp checkpoint: ${cleanLabel}`];
+      ? ["commit-tree", tree, "-p", "HEAD", "-m", `ideconnect checkpoint: ${cleanLabel}`]
+      : ["commit-tree", tree, "-m", `ideconnect checkpoint: ${cleanLabel}`];
     const commit = await runGit(cwd, commitArgs, env);
     await runGit(cwd, ["update-ref", ref, commit]);
     await pruneOldCheckpoints(cwd);
@@ -174,7 +174,7 @@ export async function listCheckpoints(cwd: string, limit = 20): Promise<GitCheck
     "for-each-ref",
     "--sort=-creatordate",
     "--format=%(refname) %(objectname)",
-    "refs/workspacemcp/checkpoints",
+    "refs/ideconnect/checkpoints",
   ]).catch(() => "");
   if (!raw) {
     return [];
@@ -185,7 +185,7 @@ export async function listCheckpoints(cwd: string, limit = 20): Promise<GitCheck
       continue;
     }
     const [ref, commit] = line.trim().split(/\s+/);
-    const id = ref.replace("refs/workspacemcp/checkpoints/", "");
+    const id = ref.replace("refs/ideconnect/checkpoints/", "");
     const dash = id.indexOf("-");
     const ts = dash > 0 ? Number(id.slice(0, dash)) : 0;
     const label = dash > 0 ? id.slice(dash + 1) : id;
@@ -218,7 +218,7 @@ export async function previewRestoreCheckpoint(cwd: string, id: string): Promise
   const checkpoints = await listCheckpoints(cwd, 50);
   const found = checkpoints.find((c) => c.id === id);
   if (!found) {
-    throw new WorkspaceMCPError("INVALID_ARGUMENT", `Checkpoint '${id}' not found.`);
+    throw new IDEConnectError("INVALID_ARGUMENT", `Checkpoint '${id}' not found.`);
   }
   const targetFiles = await listCommitTreeFiles(cwd, found.commit);
   const currentFiles = await listNonIgnoredFiles(cwd);

@@ -117,34 +117,34 @@ export function createZipBuffer(files: Record<string, string>): Buffer {
 
 const KIMI_README = `# VS Code Workspace Bridge
 
-A custom Kimi plugin that wraps the WorkspaceMCP MCP server, exposing your local
+A custom Kimi plugin that wraps the IDEConnect MCP server, exposing your local
 VS Code workspace to Kimi: file read/search/edit, git, tests, shell commands,
 diagnostics, and LSP navigation — with explicit user approval for sensitive
 operations in VS Code.
 
 The MCP endpoint is a remote (HTTP) server; the connection is configured in
-\`kimi.plugin.json\` under \`mcpServers.workspacemcp\`.
+\`kimi.plugin.json\` under \`mcpServers.ideconnect\`.
 `;
 
 const KIMI_ZH_CN_LOCALE = {
   displayName: "VS Code 工作区桥接",
   shortDescription: "在 Kimi 中使用你的 VS Code 工作区",
   longDescription:
-    "通过 WorkspaceMCP MCP 服务器将 Kimi 连接到你本地的 VS Code 工作区。读取、搜索和编辑项目文件，执行 git 命令，运行测试和 shell 命令，查看语言服务诊断，并通过 LSP 导航符号——所有敏感或破坏性操作都需要你在 VS Code 中明确批准。",
-  developerName: "WorkspaceMCP User",
+    "通过 IDEConnect MCP 服务器将 Kimi 连接到你本地的 VS Code 工作区。读取、搜索和编辑项目文件，执行 git 命令，运行测试和 shell 命令，查看语言服务诊断，并通过 LSP 导航符号——所有敏感或破坏性操作都需要你在 VS Code 中明确批准。",
+  developerName: "IDEConnect User",
   tryPrompts: [
     "查看我的 VS Code 工作区的 git 状态",
     "找到 handleSubmit 函数的定义位置",
     "运行项目测试并总结结果",
   ],
   mcpOverrides: {
-    workspacemcp: {
-      displayName: "WorkspaceMCP",
+    ideconnect: {
+      displayName: "IDEConnect",
       description: "访问你本地的 VS Code 工作区：文件、git、测试、进程和 LSP。",
     },
   },
   skillOverrides: {
-    "workspacemcp-workspace": {
+    "ideconnect-workspace": {
       displayName: "VS Code 工作区工具",
       description:
         "处理你本地的 VS Code 项目：读取和编辑文件、使用 git、运行测试和命令，并通过 LSP 导航代码。",
@@ -153,14 +153,14 @@ const KIMI_ZH_CN_LOCALE = {
 };
 
 const KIMI_SKILL_MD = `---
-name: workspacemcp-workspace
+name: ideconnect-workspace
 description: Use when the user wants Kimi to work on their local VS Code project — reading, searching, or editing workspace files, checking git status/diffs/log, running tests or shell commands, inspecting diagnostics, or navigating code with LSP (go to definition, find references, hover, document symbols). Triggers include "my VS Code workspace", "my project files", "edit this file in my workspace", "run the tests", "check git status", "where is X defined".
 ---
 
-# VS Code Workspace Bridge (WorkspaceMCP)
+# VS Code Workspace Bridge (IDEConnect)
 
 This plugin connects Kimi to the user's local VS Code workspace through the
-WorkspaceMCP MCP server. All paths are workspace-relative. Sensitive reads and
+IDEConnect MCP server. All paths are workspace-relative. Sensitive reads and
 destructive operations require explicit user approval inside VS Code, and you
 must confirm intent with the user before invoking any write, edit, create, or
 delete tool.
@@ -173,15 +173,15 @@ delete tool.
 - The user asks to inspect build/lint problems (\`get_diagnostics\`) or VS Code workspace metadata (\`get_workspace_info\`, \`get_active_editor\`, \`get_environment\`).
 - The user asks to navigate code: where a symbol is defined, its references, type/docs hover, or the symbols in a file (LSP tools).
 - The user asks to manage long-running dev processes (\`start_process\`, \`read_process_output\`, \`send_process_input\`, \`stop_process\`, \`list_processes\`, \`read_terminal\`) or local dev-server ports (\`list_local_servers\`, \`http_request\` — localhost only).
-- The user asks to read or update the shared WorkspaceMCP project context (\`get_project_context\`, \`update_project_context\`) so other AI agents can continue the work.
+- The user asks to read or update the shared IDEConnect project context (\`get_project_context\`, \`update_project_context\`) so other AI agents can continue the work.
 
 ## Tools (37)
 
-**Files:** \`read_file\` (optional line offset/limit), \`glob_files\` (pattern, sorted by recency), \`search_file\` (text/regex, case toggle, glob filter), \`write_file\` (full replace; approval required), \`edit_file\` (surgical old_string→new_string; include 3+ lines of context or replace_all), \`apply_patch\` (multi-file Begin/End Patch format), \`undo_edit\` (revert last WorkspaceMCP edit), \`create_file\`, \`delete_file\`, \`create_directory\`, \`delete_directory\` (the last four always require explicit approval).
+**Files:** \`read_file\` (optional line offset/limit), \`glob_files\` (pattern, sorted by recency), \`search_file\` (text/regex, case toggle, glob filter), \`write_file\` (full replace; approval required), \`edit_file\` (surgical old_string→new_string; include 3+ lines of context or replace_all), \`apply_patch\` (multi-file Begin/End Patch format), \`undo_edit\` (revert last IDEConnect edit), \`create_file\`, \`delete_file\`, \`create_directory\`, \`delete_directory\` (the last four always require explicit approval).
 
 **Git (read-only):** \`git_status\`, \`git_branch\`, \`git_diff\` (bounded; sensitive paths need read approval), \`git_staged_diff\`, \`git_log\` (oneline, bounded), \`git_show\` (a revision, default HEAD).
 
-**Execution:** \`run_command\` (finite shell command; returns stdout/stderr/exit code), \`run_tests\` (detected package manager: npm/pnpm/yarn/bun, pytest, go test, cargo), process management (\`start_process\`, \`read_process_output\`, \`send_process_input\`, \`stop_process\`, \`list_processes\`, \`read_terminal\`), \`list_local_servers\` (listening ports of WorkspaceMCP-managed dev processes), \`http_request\` (localhost dev servers only; approval required).
+**Execution:** \`run_command\` (finite shell command; returns stdout/stderr/exit code), \`run_tests\` (detected package manager: npm/pnpm/yarn/bun, pytest, go test, cargo), process management (\`start_process\`, \`read_process_output\`, \`send_process_input\`, \`stop_process\`, \`list_processes\`, \`read_terminal\`), \`list_local_servers\` (listening ports of IDEConnect-managed dev processes), \`http_request\` (localhost dev servers only; approval required).
 
 **Intelligence:** \`get_diagnostics\` (VS Code language-service errors/warnings), \`get_workspace_info\` (folders, project type, git summary), \`get_active_editor\` (active file, language, selection, cursor), \`get_environment\` (OS, runtimes, workspace — no env secrets), LSP: \`lsp_document_symbols\`, \`lsp_go_to_definition\`, \`lsp_find_references\`, \`lsp_hover\` (1-based line/character positions).
 
@@ -189,7 +189,7 @@ delete tool.
 
 ## Rules
 
-1. Confirm with the user before every write, edit, create, delete, patch, or directory deletion — even though WorkspaceMCP re-approves in VS Code, you must first confirm intent and summarize exactly what will change.
+1. Confirm with the user before every write, edit, create, delete, patch, or directory deletion — even though IDEConnect re-approves in VS Code, you must first confirm intent and summarize exactly what will change.
 2. Prefer \`edit_file\` or \`apply_patch\` over \`write_file\` for existing files; never use \`write_file\` to "fix" a file you have not read.
 3. Never invent results. Report only what tools returned; if a tool errors, show the error and propose a fix.
 4. Use \`run_tests\` after code changes before claiming anything works; use \`get_diagnostics\` to catch compile errors.
@@ -198,9 +198,9 @@ delete tool.
 7. Paths are workspace-relative; do not use absolute paths or \`..\` traversal.
 `;
 
-/** Builds the `kimi.plugin.json` manifest object for a WorkspaceMCP endpoint. */
+/** Builds the `kimi.plugin.json` manifest object for a IDEConnect endpoint. */
 export function buildKimiPluginManifest(options: KimiPluginOptions): Record<string, unknown> {
-  const serverName = options.serverName?.trim() || "workspacemcp";
+  const serverName = options.serverName?.trim() || "ideconnect";
   const authMode = options.authMode ?? (options.token?.trim() ? "token" : "oauth");
   const mcpUrl =
     authMode === "token" && options.token?.trim()
@@ -208,25 +208,25 @@ export function buildKimiPluginManifest(options: KimiPluginOptions): Record<stri
       : options.endpointUrl;
 
   return {
-    name: "vscode-workspacemcp",
+    name: "vscode-ideconnect",
     version: "0.1.0",
     description:
-      "Connect Kimi to your local VS Code workspace via the WorkspaceMCP MCP server: read, search, and edit files, run git and tests, and use LSP intelligence with your approval.",
-    keywords: ["vscode", "workspace", "workspacemcp", "mcp", "coding", "git", "lsp", "developer"],
-    author: "WorkspaceMCP User",
+      "Connect Kimi to your local VS Code workspace via the IDEConnect MCP server: read, search, and edit files, run git and tests, and use LSP intelligence with your approval.",
+    keywords: ["vscode", "workspace", "ideconnect", "mcp", "coding", "git", "lsp", "developer"],
+    author: "IDEConnect User",
     homepage: "/",
     license: "MIT",
     skills: "./skills/",
     skillInstructions:
-      "This plugin connects to the user's local VS Code workspace through the WorkspaceMCP MCP server (a remote MCP endpoint). Use it whenever the user asks to work on files in their VS Code project, search or read workspace code, check git status/diffs/log, run tests or shell commands in the workspace, inspect diagnostics, or navigate code with LSP (definitions, references, hover, symbols). Always confirm with the user before any write, edit, create, delete, or destructive operation — WorkspaceMCP itself requires explicit user approval in VS Code for sensitive operations, and you must additionally confirm intent before invoking them. Prefer edit_file/apply_patch over write_file for existing files. Never invent tool results; report only what the tools return. Paths are workspace-relative.",
+      "This plugin connects to the user's local VS Code workspace through the IDEConnect MCP server (a remote MCP endpoint). Use it whenever the user asks to work on files in their VS Code project, search or read workspace code, check git status/diffs/log, run tests or shell commands in the workspace, inspect diagnostics, or navigate code with LSP (definitions, references, hover, symbols). Always confirm with the user before any write, edit, create, delete, or destructive operation — IDEConnect itself requires explicit user approval in VS Code for sensitive operations, and you must additionally confirm intent before invoking them. Prefer edit_file/apply_patch over write_file for existing files. Never invent tool results; report only what the tools return. Paths are workspace-relative.",
     interface: {
       defaultLocale: "en-US",
       locales: "./locales/",
       displayName: "VS Code Workspace Bridge",
       shortDescription: "Your VS Code workspace in Kimi",
       longDescription:
-        "Connects Kimi to your local VS Code workspace through the WorkspaceMCP MCP server. Read, search, and edit project files, run git commands, execute tests and shell commands, inspect language-server diagnostics, and navigate symbols with LSP — with your explicit approval for every sensitive or destructive action in VS Code.",
-      developerName: "WorkspaceMCP User",
+        "Connects Kimi to your local VS Code workspace through the IDEConnect MCP server. Read, search, and edit project files, run git commands, execute tests and shell commands, inspect language-server diagnostics, and navigate symbols with LSP — with your explicit approval for every sensitive or destructive action in VS Code.",
+      developerName: "IDEConnect User",
       websiteURL: "/",
       iconUrl: "https://code.visualstudio.com/favicon.ico",
       category: "DEVELOPER",
@@ -241,13 +241,13 @@ export function buildKimiPluginManifest(options: KimiPluginOptions): Record<stri
       ],
       mcpOverrides: {
         [serverName]: {
-          displayName: "WorkspaceMCP",
+          displayName: "IDEConnect",
           description:
             "Access to your local VS Code workspace: files, git, tests, processes, and LSP.",
         },
       },
       skillOverrides: {
-        "workspacemcp-workspace": {
+        "ideconnect-workspace": {
           displayName: "VS Code workspace tools",
           description:
             "Work on your local VS Code project: read and edit files, use git, run tests and commands, and navigate code with LSP.",
@@ -262,17 +262,17 @@ export function buildKimiPluginManifest(options: KimiPluginOptions): Record<stri
   };
 }
 
-/** Returns the complete map of files contained inside `vscode-workspacemcp.kplugin`. */
+/** Returns the complete map of files contained inside `vscode-ideconnect.kplugin`. */
 export function buildKimiPluginFiles(options: KimiPluginOptions): Record<string, string> {
   return {
     "README.md": KIMI_README,
     "kimi.plugin.json": JSON.stringify(buildKimiPluginManifest(options), null, 2),
     "locales/zh-CN.json": JSON.stringify(KIMI_ZH_CN_LOCALE, null, 2),
-    "skills/workspacemcp-workspace/SKILL.md": KIMI_SKILL_MD,
+    "skills/ideconnect-workspace/SKILL.md": KIMI_SKILL_MD,
   };
 }
 
-/** Generates a ready-to-upload `vscode-workspacemcp.kplugin` ZIP archive buffer. */
+/** Generates a ready-to-upload `vscode-ideconnect.kplugin` ZIP archive buffer. */
 export function buildKimiPluginArchive(options: KimiPluginOptions): Buffer {
   return createZipBuffer(buildKimiPluginFiles(options));
 }

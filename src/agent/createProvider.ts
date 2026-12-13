@@ -6,10 +6,10 @@ import type { LlmProvider } from "./types.js";
 export type AgentProviderId = "gemini" | "claude" | "openai-compatible" | "kimi";
 
 export const AGENT_SECRET_KEYS: Record<AgentProviderId, string> = {
-  gemini: "workspacemcp.agent.geminiKey",
-  claude: "workspacemcp.agent.claudeKey",
-  "openai-compatible": "workspacemcp.agent.openaiKey",
-  kimi: "workspacemcp.agent.kimiKey",
+  gemini: "ideconnect.agent.geminiKey",
+  claude: "ideconnect.agent.claudeKey",
+  "openai-compatible": "ideconnect.agent.openaiKey",
+  kimi: "ideconnect.agent.kimiKey",
 };
 
 export interface CreateProviderConfig {

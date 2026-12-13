@@ -12,7 +12,7 @@ describe("buildGeminiCliMcpConfig", () => {
     const parsed = JSON.parse(raw);
     assert.deepEqual(parsed, {
       mcpServers: {
-        workspacemcp: {
+        ideconnect: {
           httpUrl: "http://127.0.0.1:41234/mcp",
           timeout: 120_000,
           headers: {
@@ -30,7 +30,7 @@ describe("buildGeminiCliMcpConfig", () => {
       includeToolsProfile: "lite",
     });
     const parsed = JSON.parse(raw);
-    const entry = parsed.mcpServers.workspacemcp;
+    const entry = parsed.mcpServers.ideconnect;
     assert.equal(entry.httpUrl, "http://127.0.0.1:41234/mcp");
     assert.equal(entry.timeout, 120_000);
     assert.equal(entry.trust, true);

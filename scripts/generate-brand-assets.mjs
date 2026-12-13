@@ -7,9 +7,9 @@ import pngToIco from "png-to-ico";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, "..");
 const publicDir = path.join(root, "public");
-const svgPath = path.join(publicDir, "workspacemcp.svg");
-const pngPath = path.join(publicDir, "workspacemcp.png");
-const icoPath = path.join(publicDir, "workspacemcp.ico");
+const svgPath = path.join(publicDir, "ideconnect.svg");
+const pngPath = path.join(publicDir, "ideconnect.png");
+const icoPath = path.join(publicDir, "ideconnect.ico");
 
 /** VS Marketplace: icon must be ≤ 1024×1024 (128×128 minimum). */
 const MARKETPLACE_ICON_PX = 512;

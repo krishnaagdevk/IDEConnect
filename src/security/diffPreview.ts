@@ -19,7 +19,7 @@ export function registerDiffContentProvider(context: vscode.ExtensionContext): v
   };
   context.subscriptions.push(
     diffEmitter,
-    vscode.workspace.registerTextDocumentContentProvider("workspacemcp-diff", provider),
+    vscode.workspace.registerTextDocumentContentProvider("ideconnect-diff", provider),
   );
 }
 
@@ -30,10 +30,10 @@ export async function showWriteDiffPreview(
 ): Promise<string[]> {
   const nonce = randomUUID().slice(0, 8);
   const originalUri = vscode.Uri.parse(
-    `workspacemcp-diff:original/${nonce}/${encodeURIComponent(relativePath)}`,
+    `ideconnect-diff:original/${nonce}/${encodeURIComponent(relativePath)}`,
   );
   const modifiedUri = vscode.Uri.parse(
-    `workspacemcp-diff:modified/${nonce}/${encodeURIComponent(relativePath)}`,
+    `ideconnect-diff:modified/${nonce}/${encodeURIComponent(relativePath)}`,
   );
 
   const keys = [originalUri.toString(), modifiedUri.toString()];
@@ -47,7 +47,7 @@ export async function showWriteDiffPreview(
       "vscode.diff",
       originalUri,
       modifiedUri,
-      `WorkspaceMCP: ${relativePath}`,
+      `IDEConnect: ${relativePath}`,
       { preserveFocus: true },
     );
   } catch {
@@ -115,8 +115,8 @@ export function formatDeleteDirectoryBody(
   clientLabel: string,
 ): string {
   const header = preview.isEmpty
-    ? "WorkspaceMCP — Delete Folder"
-    : "WorkspaceMCP — HIGH RISK: DELETE FOLDER";
+    ? "IDEConnect — Delete Folder"
+    : "IDEConnect — HIGH RISK: DELETE FOLDER";
 
   if (preview.isEmpty) {
     return [
@@ -149,7 +149,7 @@ export function formatDeleteDirectoryBody(
       "",
       "Deleting this folder will remove all of its contents.",
       "",
-      "This operation cannot be undone by WorkspaceMCP.",
+      "This operation cannot be undone by IDEConnect.",
       "",
       "The folder has NOT been deleted yet.",
     ].join("\n");
@@ -178,7 +178,7 @@ export function formatDeleteDirectoryBody(
     "",
     "Deleting this folder will remove all of its contents.",
     "",
-    "This operation cannot be undone by WorkspaceMCP.",
+    "This operation cannot be undone by IDEConnect.",
     "",
     "The folder has NOT been deleted yet.",
   ].join("\n");

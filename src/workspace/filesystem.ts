@@ -21,7 +21,7 @@ function isRetryableWindowsFsError(err: unknown): boolean {
 
 function makeTempPath(targetAbs: string): string {
   const rand = randomBytes(6).toString("hex");
-  return path.join(path.dirname(targetAbs), `.workspacemcp-${rand}.tmp`);
+  return path.join(path.dirname(targetAbs), `.ideconnect-${rand}.tmp`);
 }
 
 async function renameWithRetry(src: string, dest: string): Promise<void> {

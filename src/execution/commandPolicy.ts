@@ -27,8 +27,8 @@ const BLOCK_PATTERNS: { pattern: RegExp; reason: string }[] = [
     reason: "Destructive system-wide commands are blocked.",
   },
   {
-    pattern: /\bworkspacemcp\b.*\b(auth|token|secret)/i,
-    reason: "Attempting to extract WorkspaceMCP credentials is blocked.",
+    pattern: /\bideconnect\b.*\b(auth|token|secret)/i,
+    reason: "Attempting to extract IDEConnect credentials is blocked.",
   },
 ];
 

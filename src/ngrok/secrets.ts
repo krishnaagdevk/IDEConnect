@@ -1,11 +1,11 @@
 import * as vscode from "vscode";
 import { resolveNgrokAuthtoken as resolveFromEnvAndSetting } from "./config.js";
 
-const NGROK_SECRET_KEY = "workspacemcp.ngrok.authtoken";
+const NGROK_SECRET_KEY = "ideconnect.ngrok.authtoken";
 
 /** Plaintext setting is legacy; secrets are authoritative once set. */
 export async function clearLegacyNgrokAuthtokenSetting(): Promise<void> {
-  const config = vscode.workspace.getConfiguration("workspacemcp");
+  const config = vscode.workspace.getConfiguration("ideconnect");
   if (config.get<string>("ngrok.authtoken", "").trim()) {
     await config.update("ngrok.authtoken", undefined, vscode.ConfigurationTarget.Global);
   }

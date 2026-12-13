@@ -168,7 +168,7 @@ export class JobManager {
       // Wait for process exit or 200ms tick
       await this.processes
         .waitForOutput(job.jobId, {
-          pattern: "__WORKSPACEMCP_NEVER_MATCH_JOB_SENTINEL__",
+          pattern: "__IDECONNECT_NEVER_MATCH_JOB_SENTINEL__",
           timeoutMs: 250,
         })
         .catch(() => undefined);

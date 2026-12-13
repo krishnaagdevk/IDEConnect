@@ -7,7 +7,7 @@ import { AuthenticationManager } from "./authenticationManager.js";
 import type { Logger } from "../logger.js";
 
 function createFakeAuth(expectedToken = "local_test_token_123"): AuthenticationManager {
-  const store = new Map<string, string>([["workspacemcp.mcp.authToken", expectedToken]]);
+  const store = new Map<string, string>([["ideconnect.mcp.authToken", expectedToken]]);
   const secrets = {
     async get(key: string) {
       return store.get(key);
@@ -115,7 +115,7 @@ describe("McpOAuthHandler", () => {
       );
       assert.equal(authGet.status, 200);
       const html = await authGet.text();
-      assert(html.includes("Authorize WorkspaceMCP"));
+      assert(html.includes("Authorize IDEConnect"));
       assert(html.includes('id="toggle-token"'), "token field has a show/hide toggle");
       assert(html.includes("formnovalidate"), "Deny must work without entering a token");
 

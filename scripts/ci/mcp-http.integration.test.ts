@@ -42,7 +42,7 @@ describe("Test 6: MCP HTTP client integration", () => {
     const sessions = new Map<string, { transport: StreamableHTTPServerTransport }>();
 
     const createSession = async () => {
-      const server = new McpServer({ name: "WorkspaceMCP-ci", version: "0.0.0" });
+      const server = new McpServer({ name: "IDEConnect-ci", version: "0.0.0" });
       server.registerTool(
         "read_file",
         { inputSchema: { path: z.string() } },

@@ -57,9 +57,9 @@ export async function detectChecks(root: string, cwd?: string): Promise<Detected
   const project = await detectProject(targetDir);
   const checks: DetectedCheck[] = [];
 
-  // Optional .workspacemcp/checks.json override
-  const overridePath = path.join(root, ".workspacemcp", "checks.json");
-  const localOverridePath = path.join(targetDir, ".workspacemcp", "checks.json");
+  // Optional .ideconnect/checks.json override
+  const overridePath = path.join(root, ".ideconnect", "checks.json");
+  const localOverridePath = path.join(targetDir, ".ideconnect", "checks.json");
   const overrides: Partial<Record<CheckName, string>> = {};
   for (const candidate of [overridePath, localOverridePath]) {
     try {
@@ -96,7 +96,7 @@ export async function detectChecks(root: string, cwd?: string): Promise<Detected
         checks.push({
           name: "typecheck",
           command: overrides.typecheck,
-          source: ".workspacemcp/checks.json",
+          source: ".ideconnect/checks.json",
         });
       } else if (typecheckScript) {
         checks.push({
@@ -107,7 +107,7 @@ export async function detectChecks(root: string, cwd?: string): Promise<Detected
       }
 
       if (overrides.lint) {
-        checks.push({ name: "lint", command: overrides.lint, source: ".workspacemcp/checks.json" });
+        checks.push({ name: "lint", command: overrides.lint, source: ".ideconnect/checks.json" });
       } else if (scripts.lint) {
         checks.push({ name: "lint", command: `${runPrefix} lint`, source: "package.json" });
       }
@@ -116,14 +116,14 @@ export async function detectChecks(root: string, cwd?: string): Promise<Detected
         checks.push({
           name: "build",
           command: overrides.build,
-          source: ".workspacemcp/checks.json",
+          source: ".ideconnect/checks.json",
         });
       } else if (scripts.build) {
         checks.push({ name: "build", command: `${runPrefix} build`, source: "package.json" });
       }
 
       if (overrides.test) {
-        checks.push({ name: "test", command: overrides.test, source: ".workspacemcp/checks.json" });
+        checks.push({ name: "test", command: overrides.test, source: ".ideconnect/checks.json" });
       } else if (scripts.test) {
         checks.push({
           name: "test",
@@ -145,7 +145,7 @@ export async function detectChecks(root: string, cwd?: string): Promise<Detected
 
   for (const key of ["typecheck", "lint", "build", "test"] as CheckName[]) {
     if (overrides[key]) {
-      checks.push({ name: key, command: overrides[key]!, source: ".workspacemcp/checks.json" });
+      checks.push({ name: key, command: overrides[key]!, source: ".ideconnect/checks.json" });
     }
   }
 

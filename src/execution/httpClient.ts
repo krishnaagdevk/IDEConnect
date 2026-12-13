@@ -189,7 +189,7 @@ export async function httpRequestLocal(
       lower === "authorization" ||
       lower === "cookie" ||
       lower === "set-cookie" ||
-      lower.startsWith("x-workspacemcp-") ||
+      lower.startsWith("x-ideconnect-") ||
       lower.startsWith("x-repobridge-")
     ) {
       continue;

@@ -20,7 +20,7 @@
 
 1. Add optional `handoff` object to `update_project_context`: `{done[], next_step, open_questions[], checkpoint_id?, verified: boolean}`.
 2. `start_session` shows the latest handoff first.
-3. Sidebar button "Continue in another chat" copies a short prompt built from it and suggests a client you have connected that has been idle longest. WorkspaceMCP cannot know a chat's quota, so never claim to.
+3. Sidebar button "Continue in another chat" copies a short prompt built from it and suggests a client you have connected that has been idle longest. IDEConnect cannot know a chat's quota, so never claim to.
 4. If no handoff was written, build one from git status, recent files and last check, and label it automatic.
 
 **UI copy:**
@@ -46,10 +46,10 @@
 
 ~~~~text
 ROLE
-You are a senior TypeScript engineer working on WorkspaceMCP. Implement exactly one task, described below.
+You are a senior TypeScript engineer working on IDEConnect. Implement exactly one task, described below.
 
 PRODUCT
-WorkspaceMCP is a VS Code extension (engine ^1.85) that turns the open folder into an MCP server on 127.0.0.1 that remote AI chats (Claude.ai, Gemini Web, ChatGPT, Grok, Kimi) call to read and edit files, run commands and use git. It can be exposed publicly through ngrok or a Cloudflare quick tunnel. Treat every MCP request as coming from an untrusted model.
+IDEConnect is a VS Code extension (engine ^1.85) that turns the open folder into an MCP server on 127.0.0.1 that remote AI chats (Claude.ai, Gemini Web, ChatGPT, Grok, Kimi) call to read and edit files, run commands and use git. It can be exposed publicly through ngrok or a Cloudflare quick tunnel. Treat every MCP request as coming from an untrusted model.
 
 REPOSITORY MAP
 - src/extension.ts: activation and VS Code commands
@@ -62,7 +62,7 @@ REPOSITORY MAP
 - src/security/: PermissionManager, ApprovalQueue, autonomy policy, sensitive path rules
 - src/execution/: command policy, command runner, process manager, checks, redaction
 - src/context/: shared project memory; src/audit/: audit log; src/ui/: sidebar webview and status bar
-- src/core/errors.ts: WorkspaceMCPError codes
+- src/core/errors.ts: IDEConnectError codes
 
 COMMANDS
 - npm run typecheck
@@ -74,7 +74,7 @@ CONSTRAINTS
 - TypeScript, VS Code Extension API, ESM-style imports with a .js suffix, zod for schemas. No new runtime dependency unless the task says so.
 - Keep MCP backward compatible: never remove or rename a tool or an existing argument; new arguments are optional.
 - Never bypass or weaken an approval gate. Destructive operations always require approval.
-- New settings are named workspacemcp.*, default to the safe value, are declared in package.json, and security-related ones use "scope": "machine".
+- New settings are named ideconnect.*, default to the safe value, are declared in package.json, and security-related ones use "scope": "machine".
 - Never log, print or return a token or file content that the task does not require.
 - Follow the existing code style. Keep logic that needs testing in modules that do not import vscode, or test it through the project's vscode test stub if one exists in src/testing/.
 - Read each file before editing it. Line numbers and names in this task describe version 1.1.0 and may have moved. If the code differs from the description, say so before changing anything.
@@ -94,7 +94,7 @@ LIKELY FILES
 STEPS
 1. Add optional `handoff` object to `update_project_context`: `{done[], next_step, open_questions[], checkpoint_id?, verified: boolean}`.
 2. `start_session` shows the latest handoff first.
-3. Sidebar button "Continue in another chat" copies a short prompt built from it and suggests a client you have connected that has been idle longest. WorkspaceMCP cannot know a chat's quota, so never claim to.
+3. Sidebar button "Continue in another chat" copies a short prompt built from it and suggests a client you have connected that has been idle longest. IDEConnect cannot know a chat's quota, so never claim to.
 4. If no handoff was written, build one from git status, recent files and last check, and label it automatic.
 
 UI COPY (use these words)
@@ -151,10 +151,10 @@ DEFINITION OF DONE
 
 ~~~~text
 ROLE
-You are a senior TypeScript engineer working on WorkspaceMCP. Implement exactly one task, described below.
+You are a senior TypeScript engineer working on IDEConnect. Implement exactly one task, described below.
 
 PRODUCT
-WorkspaceMCP is a VS Code extension (engine ^1.85) that turns the open folder into an MCP server on 127.0.0.1 that remote AI chats (Claude.ai, Gemini Web, ChatGPT, Grok, Kimi) call to read and edit files, run commands and use git. It can be exposed publicly through ngrok or a Cloudflare quick tunnel. Treat every MCP request as coming from an untrusted model.
+IDEConnect is a VS Code extension (engine ^1.85) that turns the open folder into an MCP server on 127.0.0.1 that remote AI chats (Claude.ai, Gemini Web, ChatGPT, Grok, Kimi) call to read and edit files, run commands and use git. It can be exposed publicly through ngrok or a Cloudflare quick tunnel. Treat every MCP request as coming from an untrusted model.
 
 REPOSITORY MAP
 - src/extension.ts: activation and VS Code commands
@@ -167,7 +167,7 @@ REPOSITORY MAP
 - src/security/: PermissionManager, ApprovalQueue, autonomy policy, sensitive path rules
 - src/execution/: command policy, command runner, process manager, checks, redaction
 - src/context/: shared project memory; src/audit/: audit log; src/ui/: sidebar webview and status bar
-- src/core/errors.ts: WorkspaceMCPError codes
+- src/core/errors.ts: IDEConnectError codes
 
 COMMANDS
 - npm run typecheck
@@ -179,7 +179,7 @@ CONSTRAINTS
 - TypeScript, VS Code Extension API, ESM-style imports with a .js suffix, zod for schemas. No new runtime dependency unless the task says so.
 - Keep MCP backward compatible: never remove or rename a tool or an existing argument; new arguments are optional.
 - Never bypass or weaken an approval gate. Destructive operations always require approval.
-- New settings are named workspacemcp.*, default to the safe value, are declared in package.json, and security-related ones use "scope": "machine".
+- New settings are named ideconnect.*, default to the safe value, are declared in package.json, and security-related ones use "scope": "machine".
 - Never log, print or return a token or file content that the task does not require.
 - Follow the existing code style. Keep logic that needs testing in modules that do not import vscode, or test it through the project's vscode test stub if one exists in src/testing/.
 - Read each file before editing it. Line numbers and names in this task describe version 1.1.0 and may have moved. If the code differs from the description, say so before changing anything.
@@ -254,10 +254,10 @@ DEFINITION OF DONE
 
 ~~~~text
 ROLE
-You are a senior TypeScript engineer working on WorkspaceMCP. Implement exactly one task, described below.
+You are a senior TypeScript engineer working on IDEConnect. Implement exactly one task, described below.
 
 PRODUCT
-WorkspaceMCP is a VS Code extension (engine ^1.85) that turns the open folder into an MCP server on 127.0.0.1 that remote AI chats (Claude.ai, Gemini Web, ChatGPT, Grok, Kimi) call to read and edit files, run commands and use git. It can be exposed publicly through ngrok or a Cloudflare quick tunnel. Treat every MCP request as coming from an untrusted model.
+IDEConnect is a VS Code extension (engine ^1.85) that turns the open folder into an MCP server on 127.0.0.1 that remote AI chats (Claude.ai, Gemini Web, ChatGPT, Grok, Kimi) call to read and edit files, run commands and use git. It can be exposed publicly through ngrok or a Cloudflare quick tunnel. Treat every MCP request as coming from an untrusted model.
 
 REPOSITORY MAP
 - src/extension.ts: activation and VS Code commands
@@ -270,7 +270,7 @@ REPOSITORY MAP
 - src/security/: PermissionManager, ApprovalQueue, autonomy policy, sensitive path rules
 - src/execution/: command policy, command runner, process manager, checks, redaction
 - src/context/: shared project memory; src/audit/: audit log; src/ui/: sidebar webview and status bar
-- src/core/errors.ts: WorkspaceMCPError codes
+- src/core/errors.ts: IDEConnectError codes
 
 COMMANDS
 - npm run typecheck
@@ -282,7 +282,7 @@ CONSTRAINTS
 - TypeScript, VS Code Extension API, ESM-style imports with a .js suffix, zod for schemas. No new runtime dependency unless the task says so.
 - Keep MCP backward compatible: never remove or rename a tool or an existing argument; new arguments are optional.
 - Never bypass or weaken an approval gate. Destructive operations always require approval.
-- New settings are named workspacemcp.*, default to the safe value, are declared in package.json, and security-related ones use "scope": "machine".
+- New settings are named ideconnect.*, default to the safe value, are declared in package.json, and security-related ones use "scope": "machine".
 - Never log, print or return a token or file content that the task does not require.
 - Follow the existing code style. Keep logic that needs testing in modules that do not import vscode, or test it through the project's vscode test stub if one exists in src/testing/.
 - Read each file before editing it. Line numbers and names in this task describe version 1.1.0 and may have moved. If the code differs from the description, say so before changing anything.

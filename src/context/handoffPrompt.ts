@@ -18,7 +18,7 @@ export function buildHandoffPrompt(ctx: ProjectContext, extras?: HandoffPromptEx
   const lines: string[] = [
     `# Project Handoff: ${workspaceName}`,
     "",
-    "You are continuing work on this workspace via **WorkspaceMCP MCP**.",
+    "You are continuing work on this workspace via **IDEConnect MCP**.",
     "Review the shared context below, call `get_project_context` / `git_status` if you need fresh details, and continue from the active task. Update `update_project_context` when you finish milestones.",
     "",
   ];

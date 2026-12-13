@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 
-export interface WorkspaceMCPLimits {
+export interface IDEConnectLimits {
   maxReadFileSize: number;
   maxWriteFileSize: number;
   maxSearchFileSize: number;
@@ -10,8 +10,8 @@ const DEFAULT_MAX_READ = 5 * 1024 * 1024;
 const DEFAULT_MAX_WRITE = 5 * 1024 * 1024;
 const DEFAULT_MAX_SEARCH = 2 * 1024 * 1024;
 
-export function loadWorkspaceMCPLimits(): WorkspaceMCPLimits {
-  const config = vscode.workspace.getConfiguration("workspacemcp");
+export function loadIDEConnectLimits(): IDEConnectLimits {
+  const config = vscode.workspace.getConfiguration("ideconnect");
   return {
     maxReadFileSize: config.get<number>("maxReadFileSize", DEFAULT_MAX_READ),
     maxWriteFileSize: config.get<number>("maxWriteFileSize", DEFAULT_MAX_WRITE),

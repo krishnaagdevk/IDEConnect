@@ -136,7 +136,7 @@ export function renderAuditViewHtml(
           .join("\n")
       : `<tr><td colspan="3">${
           allRecords.length === 0
-            ? "Nothing recorded yet. Activity appears here when an AI chat uses WorkspaceMCP."
+            ? "Nothing recorded yet. Activity appears here when an AI chat uses IDEConnect."
             : 'No activity matches these filters. <button type="button" id="clearFiltersBtn">Clear filters</button>'
         }</td></tr>`;
 
@@ -158,7 +158,7 @@ export function renderAuditViewHtml(
   </style>
 </head>
 <body>
-  <h2>WorkspaceMCP Activity &amp; Audit Log</h2>
+  <h2>IDEConnect Activity &amp; Audit Log</h2>
   <div class="toolbar">
     <input id="searchInput" type="search" placeholder="Search path, command, client…" value="${escapeHtml(filter.search ?? "")}" aria-label="Search audit log" />
     <select id="clientFilter" aria-label="Filter by client">
@@ -228,8 +228,8 @@ export function renderAuditViewHtml(
 
 export async function openAuditLogPanel(audit: AuditEngine): Promise<void> {
   const panel = vscode.window.createWebviewPanel(
-    "workspacemcp.auditLog",
-    "WorkspaceMCP Audit Log",
+    "ideconnect.auditLog",
+    "IDEConnect Audit Log",
     vscode.ViewColumn.One,
     { enableScripts: true },
   );
@@ -254,7 +254,7 @@ export async function openAuditLogPanel(audit: AuditEngine): Promise<void> {
         const filtered = filterAuditRecords([...records].reverse(), msg.filter ?? {});
         const uri = await vscode.window.showSaveDialog({
           filters: { JSON: ["json"] },
-          defaultUri: vscode.Uri.file("workspacemcp-audit.json"),
+          defaultUri: vscode.Uri.file("ideconnect-audit.json"),
         });
         if (uri) {
           await fs.writeFile(uri.fsPath, JSON.stringify(filtered, null, 2), "utf8");

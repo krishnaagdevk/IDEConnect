@@ -31,7 +31,7 @@ export function sessionMatchesClient(
   return re.test(session.clientName ?? "") || re.test(session.tokenName ?? "");
 }
 
-/** Clients that sign in through the browser OAuth page, which asks you to paste the WorkspaceMCP token. */
+/** Clients that sign in through the browser OAuth page, which asks you to paste the IDEConnect token. */
 export function usesOAuthSignIn(spec: WizardClientSpec): boolean {
   return spec.supportsOAuth && spec.defaultReachability === "public";
 }

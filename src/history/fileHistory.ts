@@ -204,7 +204,7 @@ export function buildRevisionUriString(
   displayPath: string,
 ): string {
   const safeHash = hash ?? "empty";
-  return `workspacemcp-rev:/${encodeURIComponent(displayPath)}?project=${encodeURIComponent(projectId)}&hash=${encodeURIComponent(safeHash)}`;
+  return `ideconnect-rev:/${encodeURIComponent(displayPath)}?project=${encodeURIComponent(projectId)}&hash=${encodeURIComponent(safeHash)}`;
 }
 
 export function formatUnifiedPatch(

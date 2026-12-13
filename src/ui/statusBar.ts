@@ -13,12 +13,12 @@ export class StatusBarController {
 
   constructor() {
     this.item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-    this.item.command = "workspacemcp.statusMenu";
+    this.item.command = "ideconnect.statusMenu";
     this.approvalItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 101);
-    this.approvalItem.command = "workspacemcp.showConnector";
+    this.approvalItem.command = "ideconnect.showConnector";
     this.approvalItem.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
     this.turboItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 102);
-    this.turboItem.command = "workspacemcp.toggleTurboMode";
+    this.turboItem.command = "ideconnect.toggleTurboMode";
     this.turboItem.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
     this.unsubscribeApprovals = PermissionManager.onPendingApprovalCountChange((count) => {
       this.setPendingApprovals(count);
@@ -46,7 +46,7 @@ export class StatusBarController {
     }
     const noun = count === 1 ? "approval" : "approvals";
     this.approvalItem.text = `$(bell) ${count} ${noun} waiting`;
-    this.approvalItem.tooltip = `WorkspaceMCP: ${count} ${noun} waiting for your decision`;
+    this.approvalItem.tooltip = `IDEConnect: ${count} ${noun} waiting for your decision`;
     this.approvalItem.show();
   }
 
@@ -57,40 +57,40 @@ export class StatusBarController {
   setStatus(status: ConnectionStatus, detail?: string): void {
     switch (status) {
       case "connected":
-        this.item.text = "$(plug) WorkspaceMCP: Public";
+        this.item.text = "$(plug) IDEConnect: Public";
         this.item.tooltip = detail
-          ? `WorkspaceMCP: Public (${detail})\nClick for options`
-          : "WorkspaceMCP is running (Public via ngrok)\nClick for options";
+          ? `IDEConnect: Public (${detail})\nClick for options`
+          : "IDEConnect is running (Public via ngrok)\nClick for options";
         this.item.backgroundColor = undefined;
         break;
       case "local":
-        this.item.text = "$(plug) WorkspaceMCP: Local";
+        this.item.text = "$(plug) IDEConnect: Local";
         this.item.tooltip = detail
-          ? `WorkspaceMCP: Localhost (${detail})\nClick for options`
-          : "WorkspaceMCP is running (Localhost)\nClick for options";
+          ? `IDEConnect: Localhost (${detail})\nClick for options`
+          : "IDEConnect is running (Localhost)\nClick for options";
         this.item.backgroundColor = undefined;
         break;
       case "connecting":
-        this.item.text = "$(sync~spin) WorkspaceMCP: Connecting…";
-        this.item.tooltip = detail ?? "WorkspaceMCP is starting…";
+        this.item.text = "$(sync~spin) IDEConnect: Connecting…";
+        this.item.tooltip = detail ?? "IDEConnect is starting…";
         this.item.backgroundColor = undefined;
         break;
       case "reconnecting":
-        this.item.text = "$(sync~spin) WorkspaceMCP: Reconnecting…";
-        this.item.tooltip = detail ?? "WorkspaceMCP tunnel is reconnecting…";
+        this.item.text = "$(sync~spin) IDEConnect: Reconnecting…";
+        this.item.tooltip = detail ?? "IDEConnect tunnel is reconnecting…";
         this.item.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
         break;
       case "error":
-        this.item.text = "$(error) WorkspaceMCP: Error";
+        this.item.text = "$(error) IDEConnect: Error";
         this.item.tooltip = detail
-          ? `WorkspaceMCP: ${detail}\nClick for options`
-          : "WorkspaceMCP error\nClick for options";
+          ? `IDEConnect: ${detail}\nClick for options`
+          : "IDEConnect error\nClick for options";
         this.item.backgroundColor = new vscode.ThemeColor("statusBarItem.errorBackground");
         break;
       case "stopped":
       default:
-        this.item.text = "$(circle-slash) WorkspaceMCP: Stopped";
-        this.item.tooltip = "WorkspaceMCP is stopped\nClick to start";
+        this.item.text = "$(circle-slash) IDEConnect: Stopped";
+        this.item.tooltip = "IDEConnect is stopped\nClick to start";
         this.item.backgroundColor = undefined;
         break;
     }

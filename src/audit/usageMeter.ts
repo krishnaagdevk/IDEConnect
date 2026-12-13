@@ -39,7 +39,7 @@ export function usageLevel(value: number, budget: number): UsageLevel {
 /**
  * In-memory per-client usage counters (resets on restart; ponytail: persist if long-term
  * history is needed). Free chat tiers do not expose their quota, so this measures what
- * WorkspaceMCP itself sends: call counts and approximate tool-output tokens.
+ * IDEConnect itself sends: call counts and approximate tool-output tokens.
  */
 export class UsageMeter {
   private readonly clients = new Map<string, State>();

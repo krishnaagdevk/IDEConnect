@@ -96,7 +96,7 @@ await probe("7 read-only token through default Hub", {}, async (h, ws) => {
   });
   try {
     await fetch(`http://127.0.0.1:${hub.port}/_hub/register`, {
-      method: "POST", headers: { "x-workspacemcp-hub-secret": hubSecret, "Content-Type": "application/json" },
+      method: "POST", headers: { "x-ideconnect-hub-secret": hubSecret, "Content-Type": "application/json" },
       body: JSON.stringify({ slug: "test-workspace", name: "test-workspace", port: win.port, pid: process.pid }),
     });
     const rpc = async (port: number, method: string, params: any) => {

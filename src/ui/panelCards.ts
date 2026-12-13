@@ -97,13 +97,13 @@ const CHECK_WORDS = {
 
 function taskBody(view: TaskView): string {
   const note = (text: string) => `<p class="helper-text" style="margin:6px 0 0 0;">${text}</p>`;
-  if (!view.mcpRunning) return note("Start WorkspaceMCP to see what your chats are doing.");
+  if (!view.mcpRunning) return note("Start IDEConnect to see what your chats are doing.");
   if (!view.contextEnabled) {
     return note("Project context is turned off in settings, so there is no goal or checklist.");
   }
   const ctx = view.context;
   if (!ctx) {
-    return note("Could not read the project context. Use Edit Context or restart WorkspaceMCP.");
+    return note("Could not read the project context. Use Edit Context or restart IDEConnect.");
   }
   const goalEntry = [...ctx.history].reverse().find((h) => h.field === "currentObjective");
   const goalAt = goalEntry ? Date.parse(goalEntry.timestamp) : undefined;

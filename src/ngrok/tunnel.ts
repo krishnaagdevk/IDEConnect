@@ -56,7 +56,7 @@ export async function startNgrokTunnel(
     if (!options.allowEphemeralFallback) {
       throw new Error(
         `Could not bind ngrok static domain "${staticDomain}". ` +
-          `Random ephemeral fallback is disabled (enable workspacemcp.ngrok.allowEphemeralFallback to allow it).`,
+          `Random ephemeral fallback is disabled (enable ideconnect.ngrok.allowEphemeralFallback to allow it).`,
       );
     }
     log.info("Falling back to ephemeral ngrok URL…");

@@ -30,7 +30,7 @@ export const DENY = "Deny";
 export function buildApprovalPrompt(input: ApprovalPromptInput): ApprovalPrompt {
   const badge = input.risk === "high" ? "HIGH RISK" : "Low risk";
   const lines = [
-    `WorkspaceMCP · ${badge}`,
+    `IDEConnect · ${badge}`,
     "",
     `${input.client} wants to ${input.what}:`,
     "",

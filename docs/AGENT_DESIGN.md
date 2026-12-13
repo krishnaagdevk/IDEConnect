@@ -1,6 +1,6 @@
-# WorkspaceMCP Built-In Agent Architecture (Design Only)
+# IDEConnect Built-In Agent Architecture (Design Only)
 
-This document outlines an optional, opt-in built-in coding agent inside WorkspaceMCP, reusing WorkspaceMCP's existing workspace, security, execution, and `FileHistoryStore` primitives.
+This document outlines an optional, opt-in built-in coding agent inside IDEConnect, reusing IDEConnect's existing workspace, security, execution, and `FileHistoryStore` primitives.
 
 ## 1. `LlmProvider` Abstraction
 
@@ -22,13 +22,13 @@ export interface LlmProvider {
 }
 ```
 
-- **Credential Storage**: API keys stored exclusively in VS Code `SecretStorage` (`workspacemcp.agent.geminiKey`, `workspacemcp.agent.claudeKey`, `workspacemcp.agent.openaiKey`) — never in `settings.json` or workspace files.
+- **Credential Storage**: API keys stored exclusively in VS Code `SecretStorage` (`ideconnect.agent.geminiKey`, `ideconnect.agent.claudeKey`, `ideconnect.agent.openaiKey`) — never in `settings.json` or workspace files.
 - **Gemini Provider**: Uses `generativelanguage.googleapis.com` REST/SSE API. Handles HTTP `429` (free-tier RPM/TPM limits) by parsing `Retry-After` / `retryDelay` in the error payload and applying jittered exponential backoff (capped at 60 s) with a visible status indicator in the chat view.
 - **Claude & OpenAI-Compatible Providers**: Support Anthropic Messages API (`x-api-key`) and OpenAI `/v1/chat/completions` (`baseUrl` configurable for local Ollama / LM Studio / vLLM).
 
 ## 2. External MCP Client Integration
 
-- Reuse `@modelcontextprotocol/sdk` (`Client` + `StreamableHTTPClientTransport` / `StdioClientTransport`) to attach external MCP servers alongside WorkspaceMCP's built-in workspace tools.
+- Reuse `@modelcontextprotocol/sdk` (`Client` + `StreamableHTTPClientTransport` / `StdioClientTransport`) to attach external MCP servers alongside IDEConnect's built-in workspace tools.
 - Tool names are namespaced (`<server>.<tool>`) and routed through the same `PermissionManager` policy engine so external destructive tools still prompt in VS Code.
 
 ## 3. Plan → Act → Verify Loop

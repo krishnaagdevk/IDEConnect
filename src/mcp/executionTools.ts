@@ -12,7 +12,7 @@ import {
   sliceHeadTailChars,
   slicePagedChars,
 } from "../core/budget.js";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 import { authorizeCommand } from "../execution/executionSecurity.js";
 import { gatherEnvironmentInfo } from "../execution/environmentInfo.js";
 import {
@@ -57,7 +57,7 @@ export function registerExecutionTools(server: McpServer, ctx: ToolHandlersConte
 
 function getSyncBudgetMs(): number {
   const raw = vscode.workspace
-    .getConfiguration("workspacemcp")
+    .getConfiguration("ideconnect")
     .get<number>("execution.syncBudgetMs", 25_000);
   if (!Number.isFinite(raw)) {
     return 25_000;
@@ -87,7 +87,7 @@ function registerRunCommand(server: McpServer, ctx: ToolHandlersContext): void {
     async ({ command, cwd, timeout_ms, shell, max_chars }) => {
       return runTool(ctx, "run_command", cwd ?? ".", async () => {
         if (!command?.trim()) {
-          throw new WorkspaceMCPError("INVALID_ARGUMENT", "command is required.");
+          throw new IDEConnectError("INVALID_ARGUMENT", "command is required.");
         }
         setAuditCallMeta({ command });
         const absCwd = await resolveCommandCwd(ctx.workspace, cwd);
@@ -96,7 +96,7 @@ function registerRunCommand(server: McpServer, ctx: ToolHandlersContext): void {
           cwd: absCwd,
         });
         const limits = ctx.services.executionLimits;
-        const cfg = vscode.workspace.getConfiguration("workspacemcp");
+        const cfg = vscode.workspace.getConfiguration("ideconnect");
         const maxLifetimeMs = timeout_ms ?? limits.defaultCommandTimeoutMs;
         const effectiveShell =
           shell ??
@@ -175,7 +175,7 @@ function registerProcessTools(server: McpServer, ctx: ToolHandlersContext): void
     async ({ command, cwd, shell }) => {
       return runTool(ctx, "start_process", cwd ?? ".", async () => {
         if (!command?.trim()) {
-          throw new WorkspaceMCPError("INVALID_ARGUMENT", "command is required.");
+          throw new IDEConnectError("INVALID_ARGUMENT", "command is required.");
         }
         setAuditCallMeta({ command });
         const absCwd = await resolveCommandCwd(ctx.workspace, cwd);
@@ -187,7 +187,7 @@ function registerProcessTools(server: McpServer, ctx: ToolHandlersContext): void
           shell ??
           (process.platform === "win32"
             ? vscode.workspace
-                .getConfiguration("workspacemcp")
+                .getConfiguration("ideconnect")
                 .get<string>("execution.defaultShell", "cmd")
             : undefined);
         try {
@@ -200,7 +200,7 @@ function registerProcessTools(server: McpServer, ctx: ToolHandlersContext): void
           return okJson(started);
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : "Failed to start process.";
-          throw new WorkspaceMCPError("OPERATION_NOT_SUPPORTED", msg);
+          throw new IDEConnectError("OPERATION_NOT_SUPPORTED", msg);
         }
       });
     },
@@ -222,14 +222,14 @@ function registerProcessTools(server: McpServer, ctx: ToolHandlersContext): void
       const pid = processId ?? process_id ?? "";
       return runTool(ctx, "read_process_output", pid, async () => {
         if (!pid) {
-          throw new WorkspaceMCPError("INVALID_ARGUMENT", "processId is required.");
+          throw new IDEConnectError("INVALID_ARGUMENT", "processId is required.");
         }
         try {
           const out = ctx.services.processes.readOutput(pid, maxLines, maxBytes);
           return okJson(out);
         } catch (err: unknown) {
           if (err instanceof Error && err.message === "PROCESS_NOT_FOUND") {
-            throw new WorkspaceMCPError(
+            throw new IDEConnectError(
               "PROCESS_NOT_FOUND",
               "The requested process no longer exists.",
             );
@@ -259,7 +259,7 @@ function registerProcessTools(server: McpServer, ctx: ToolHandlersContext): void
       const pid = job_id ?? processId ?? process_id ?? "";
       return runTool(ctx, "wait_for_process_output", pid, async () => {
         if (!pid) {
-          throw new WorkspaceMCPError("INVALID_ARGUMENT", "processId or job_id is required.");
+          throw new IDEConnectError("INVALID_ARGUMENT", "processId or job_id is required.");
         }
         try {
           if (!pattern) {
@@ -275,7 +275,7 @@ function registerProcessTools(server: McpServer, ctx: ToolHandlersContext): void
           return okJson(out);
         } catch (err: unknown) {
           if (err instanceof Error && err.message === "PROCESS_NOT_FOUND") {
-            throw new WorkspaceMCPError(
+            throw new IDEConnectError(
               "PROCESS_NOT_FOUND",
               "The requested process no longer exists.",
             );
@@ -301,14 +301,11 @@ function registerProcessTools(server: McpServer, ctx: ToolHandlersContext): void
       const pid = processId ?? process_id ?? "";
       return runTool(ctx, "send_process_input", pid, async () => {
         if (!pid) {
-          throw new WorkspaceMCPError("INVALID_ARGUMENT", "processId is required.");
+          throw new IDEConnectError("INVALID_ARGUMENT", "processId is required.");
         }
         const proc = ctx.services.processes.getSummary(pid);
         if (!proc) {
-          throw new WorkspaceMCPError(
-            "PROCESS_NOT_FOUND",
-            "The requested process no longer exists.",
-          );
+          throw new IDEConnectError("PROCESS_NOT_FOUND", "The requested process no longer exists.");
         }
         const decision = await ctx.permissions.requestProcessInputPermission(
           pid,
@@ -316,22 +313,19 @@ function registerProcessTools(server: McpServer, ctx: ToolHandlersContext): void
           input,
         );
         if (decision === "deny") {
-          throw new WorkspaceMCPError(
-            "USER_PERMISSION_DENIED",
-            "Process input denied by the user.",
-          );
+          throw new IDEConnectError("USER_PERMISSION_DENIED", "Process input denied by the user.");
         }
         try {
           ctx.services.processes.sendInput(pid, input);
           return okJson({ processId: pid, accepted: true });
         } catch (err: unknown) {
           if (err instanceof Error && err.message === "PROCESS_NOT_FOUND") {
-            throw new WorkspaceMCPError(
+            throw new IDEConnectError(
               "PROCESS_NOT_FOUND",
               "The requested process no longer exists.",
             );
           }
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "OPERATION_NOT_SUPPORTED",
             err instanceof Error ? err.message : "Failed.",
           );
@@ -355,7 +349,7 @@ function registerProcessTools(server: McpServer, ctx: ToolHandlersContext): void
       const pid = processId ?? process_id ?? "";
       return runTool(ctx, "stop_process", pid, async () => {
         if (!pid) {
-          throw new WorkspaceMCPError("INVALID_ARGUMENT", "processId is required.");
+          throw new IDEConnectError("INVALID_ARGUMENT", "processId is required.");
         }
         try {
           await ctx.services.processes.stopProcess(pid, force ?? false);
@@ -363,7 +357,7 @@ function registerProcessTools(server: McpServer, ctx: ToolHandlersContext): void
           return okJson({ processId: pid, status: summary?.status ?? "stopped" });
         } catch (err: unknown) {
           if (err instanceof Error && err.message === "PROCESS_NOT_FOUND") {
-            throw new WorkspaceMCPError(
+            throw new IDEConnectError(
               "PROCESS_NOT_FOUND",
               "The requested process no longer exists.",
             );
@@ -378,7 +372,7 @@ function registerProcessTools(server: McpServer, ctx: ToolHandlersContext): void
     "list_processes",
     {
       annotations: getToolAnnotations("list_processes"),
-      description: "List processes started and tracked by WorkspaceMCP only.",
+      description: "List processes started and tracked by IDEConnect only.",
       inputSchema: {},
     },
     async () =>
@@ -394,7 +388,7 @@ function registerReadTerminal(server: McpServer, ctx: ToolHandlersContext): void
     {
       annotations: getToolAnnotations("read_terminal"),
       description:
-        "Return recent output from WorkspaceMCP-managed processes (preferred over scraping VS Code terminal UI).",
+        "Return recent output from IDEConnect-managed processes (preferred over scraping VS Code terminal UI).",
       inputSchema: {
         processId: z.string().optional(),
         maxLines: z.number().int().positive().optional(),
@@ -552,7 +546,7 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
           cwd: absCwd,
         });
         const limits = ctx.services.executionLimits;
-        const cfg = vscode.workspace.getConfiguration("workspacemcp");
+        const cfg = vscode.workspace.getConfiguration("ideconnect");
         const effectiveShell =
           process.platform === "win32"
             ? cfg.get<string>("execution.defaultShell", "cmd")
@@ -636,7 +630,7 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
       return runTool(ctx, "run_checks", cwd ?? ".", async () => {
         const absCwd = await resolveCommandCwd(ctx.workspace, cwd);
         const limits = ctx.services.executionLimits;
-        const cfg = vscode.workspace.getConfiguration("workspacemcp");
+        const cfg = vscode.workspace.getConfiguration("ideconnect");
         const effectiveShell =
           process.platform === "win32"
             ? cfg.get<string>("execution.defaultShell", "cmd")
@@ -659,7 +653,7 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
               "run_checks",
             );
             if (decision === "deny") {
-              throw new WorkspaceMCPError(
+              throw new IDEConnectError(
                 "USER_PERMISSION_DENIED",
                 "Check script execution denied by the user.",
               );
@@ -724,7 +718,7 @@ function registerListLocalServers(server: McpServer, ctx: ToolHandlersContext): 
     {
       annotations: getToolAnnotations("list_local_servers"),
       description:
-        "List listening ports detected from WorkspaceMCP-managed dev processes (no aggressive port scanning).",
+        "List listening ports detected from IDEConnect-managed dev processes (no aggressive port scanning).",
       inputSchema: {},
     },
     async () =>
@@ -787,7 +781,7 @@ async function authorizeLocalHttpTarget(
 ): Promise<void> {
   const url = validateLocalHttpUrl(urlString);
   const port = resolveUrlPort(url);
-  const cfg = vscode.workspace.getConfiguration("workspacemcp");
+  const cfg = vscode.workspace.getConfiguration("ideconnect");
   const allowedEntries = cfg.get<Array<number | string>>(
     "http.allowedPorts",
     DEFAULT_ALLOWED_LOCAL_PORTS,
@@ -804,7 +798,7 @@ async function authorizeLocalHttpTarget(
   });
 
   if (decision === "blocked") {
-    throw new WorkspaceMCPError(
+    throw new IDEConnectError(
       "COMMAND_BLOCKED",
       `Local port ${port} is not allowed for HTTP requests.`,
     );
@@ -812,7 +806,7 @@ async function authorizeLocalHttpTarget(
   if (decision === "prompt") {
     const ok = await ctx.permissions.requestLocalPortPermission(port);
     if (ok === "deny") {
-      throw new WorkspaceMCPError(
+      throw new IDEConnectError(
         "USER_PERMISSION_DENIED",
         `Access to local port ${port} was denied.`,
       );
@@ -847,7 +841,7 @@ function registerHttpRequest(server: McpServer, ctx: ToolHandlersContext): void 
         await authorizeLocalHttpTarget(ctx, url);
         const decision = await ctx.permissions.requestHttpPermission(url, method);
         if (decision === "deny") {
-          throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "HTTP request denied by the user.");
+          throw new IDEConnectError("USER_PERMISSION_DENIED", "HTTP request denied by the user.");
         }
         const limits = ctx.services.executionLimits;
         const result = await httpRequestLocal(
@@ -985,7 +979,7 @@ function registerGitReadTools(server: McpServer, ctx: ToolHandlersContext): void
             "git_staged_diff",
           );
           if (decision === "deny") {
-            throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Diff denied by the user.");
+            throw new IDEConnectError("USER_PERMISSION_DENIED", "Diff denied by the user.");
           }
           includeSensitive = true;
         }
@@ -1051,10 +1045,7 @@ function registerGitReadTools(server: McpServer, ctx: ToolHandlersContext): void
           "Restoring checkpoint overwrites uncommitted changes and removes files created since the checkpoint (an automatic before-restore checkpoint will be created first)",
         );
         if (decision === "deny") {
-          throw new WorkspaceMCPError(
-            "USER_PERMISSION_DENIED",
-            "Checkpoint restore denied by user.",
-          );
+          throw new IDEConnectError("USER_PERMISSION_DENIED", "Checkpoint restore denied by user.");
         }
         const res = await restoreCheckpoint(root, id);
         return okJson({ id, ...res });

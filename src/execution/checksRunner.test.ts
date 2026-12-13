@@ -6,7 +6,7 @@ import * as path from "node:path";
 import { detectChecks } from "./checkDetector.js";
 import { executeChecks } from "./checksRunner.js";
 
-test("LB-P2-T02: detects type-check, tsc, test:unit and .workspacemcp/checks.json overrides", async () => {
+test("LB-P2-T02: detects type-check, tsc, test:unit and .ideconnect/checks.json overrides", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "lb-checks-"));
   try {
     await fs.writeFile(
@@ -25,14 +25,14 @@ test("LB-P2-T02: detects type-check, tsc, test:unit and .workspacemcp/checks.jso
     assert.equal(detected.checks[1]?.name, "test");
     assert.equal(detected.checks[1]?.command, "npm run test:unit");
 
-    await fs.mkdir(path.join(dir, ".workspacemcp"), { recursive: true });
+    await fs.mkdir(path.join(dir, ".ideconnect"), { recursive: true });
     await fs.writeFile(
-      path.join(dir, ".workspacemcp", "checks.json"),
+      path.join(dir, ".ideconnect", "checks.json"),
       JSON.stringify({ typecheck: "npx tsc -p tsconfig.json" }),
     );
     const overridden = await detectChecks(dir);
     assert.equal(overridden.checks[0]?.command, "npx tsc -p tsconfig.json");
-    assert.equal(overridden.checks[0]?.source, ".workspacemcp/checks.json");
+    assert.equal(overridden.checks[0]?.source, ".ideconnect/checks.json");
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

@@ -22,14 +22,14 @@ export async function waitForPublicDns(hostname, options = {}) {
     try {
       await dns.lookup(hostname);
       if (process.env.CI === "true" && attempt > 1) {
-        console.log(`[WorkspaceMCP-CI] DNS ready for ${hostname} (attempt ${attempt}/${attempts})`);
+        console.log(`[IDEConnect-CI] DNS ready for ${hostname} (attempt ${attempt}/${attempts})`);
       }
       return;
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
       if (process.env.CI === "true") {
         console.log(
-          `[WorkspaceMCP-CI] DNS wait ${attempt}/${attempts}: ${hostname} not resolvable yet (${lastError})`,
+          `[IDEConnect-CI] DNS wait ${attempt}/${attempts}: ${hostname} not resolvable yet (${lastError})`,
         );
       }
       if (attempt < attempts) {
@@ -57,7 +57,7 @@ function probeUrlWithCurl(url) {
     "--max-time",
     "30",
     "-H",
-    "User-Agent: WorkspaceMCP-CI/1.0",
+    "User-Agent: IDEConnect-CI/1.0",
     url,
   ];
   const result = spawnSync("curl", args, { encoding: "utf8", timeout: 35_000 });
@@ -132,7 +132,7 @@ export async function fetchWithRetries(url, options = {}) {
       }
       if (process.env.CI === "true") {
         console.log(
-          `[WorkspaceMCP-CI] probe attempt ${attempt}/${attempts} failed: ${lastError.message}`,
+          `[IDEConnect-CI] probe attempt ${attempt}/${attempts} failed: ${lastError.message}`,
         );
       }
     }

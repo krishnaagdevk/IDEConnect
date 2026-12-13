@@ -14,7 +14,7 @@ import {
   type FileRevision,
 } from "../fileHistory.js";
 
-const REVIEW_BASELINE_KEY = "workspacemcp.review.baselineSeq";
+const REVIEW_BASELINE_KEY = "ideconnect.review.baselineSeq";
 
 function formatRelativeTime(ts: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
@@ -53,16 +53,16 @@ export class FileHistoryController implements vscode.Disposable {
     private readonly services: AppServices,
   ) {
     this.statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 98);
-    this.statusItem.command = "workspacemcp.history.showForFile";
+    this.statusItem.command = "ideconnect.history.showForFile";
 
     this.decorationType = vscode.window.createTextEditorDecorationType({
       isWholeLine: false,
       gutterIconSize: "contain",
-      overviewRulerColor: new vscode.ThemeColor("workspacemcp.aiEditedLine"),
+      overviewRulerColor: new vscode.ThemeColor("ideconnect.aiEditedLine"),
       overviewRulerLane: vscode.OverviewRulerLane.Left,
       borderWidth: "0 0 0 3px",
       borderStyle: "solid",
-      borderColor: new vscode.ThemeColor("workspacemcp.aiEditedLine"),
+      borderColor: new vscode.ThemeColor("ideconnect.aiEditedLine"),
     });
 
     this.registerContentProvider();
@@ -103,7 +103,7 @@ export class FileHistoryController implements vscode.Disposable {
       },
     };
     this.disposables.push(
-      vscode.workspace.registerTextDocumentContentProvider("workspacemcp-rev", provider),
+      vscode.workspace.registerTextDocumentContentProvider("ideconnect-rev", provider),
     );
   }
 
@@ -140,7 +140,7 @@ export class FileHistoryController implements vscode.Disposable {
           item.contextValue =
             r.tool === "history-revert" ? "historyRevertRevision" : "historyRevision";
           item.command = {
-            command: "workspacemcp.history.diffWithPrevious",
+            command: "ideconnect.history.diffWithPrevious",
             title: "View Revision Diff",
             arguments: [node],
           };
@@ -154,7 +154,7 @@ export class FileHistoryController implements vscode.Disposable {
         item.contextValue = "historyHunk";
         item.iconPath = new vscode.ThemeIcon("diff");
         item.command = {
-          command: "workspacemcp.history.diffWithPrevious",
+          command: "ideconnect.history.diffWithPrevious",
           title: "View Hunk Diff",
           arguments: [node],
         };
@@ -201,7 +201,7 @@ export class FileHistoryController implements vscode.Disposable {
       },
     };
 
-    const view = vscode.window.createTreeView("workspacemcp.fileHistory", {
+    const view = vscode.window.createTreeView("ideconnect.fileHistory", {
       treeDataProvider: treeProvider,
       showCollapseAll: true,
     });
@@ -215,7 +215,7 @@ export class FileHistoryController implements vscode.Disposable {
         if (vscode.window.visibleTextEditors.length === 0) {
           return [];
         }
-        const cfg = vscode.workspace.getConfiguration("workspacemcp");
+        const cfg = vscode.workspace.getConfiguration("ideconnect");
         if (
           !cfg.get<boolean>("history.enabled", true) ||
           !cfg.get<boolean>("history.codeLens", true)
@@ -245,17 +245,17 @@ export class FileHistoryController implements vscode.Disposable {
           lenses.push(
             new vscode.CodeLens(range, {
               title: `AI edit (${latestAi.client}, ${age}) · View diff`,
-              command: "workspacemcp.history.diffWithWorkingCopy",
+              command: "ideconnect.history.diffWithWorkingCopy",
               arguments: [{ kind: "revision", revision: latestAi }],
             }),
             new vscode.CodeLens(range, {
               title: "Revert hunk",
-              command: "workspacemcp.history.revertHunk",
+              command: "ideconnect.history.revertHunk",
               arguments: [{ kind: "hunk", revision: latestAi, hunk, hunkIndex: idx }],
             }),
             new vscode.CodeLens(range, {
               title: `All edits (${totalEdits})`,
-              command: "workspacemcp.history.showForFile",
+              command: "ideconnect.history.showForFile",
             }),
           );
         });
@@ -289,7 +289,7 @@ export class FileHistoryController implements vscode.Disposable {
     if (doc.uri.scheme !== "file") {
       return;
     }
-    const cfg = vscode.workspace.getConfiguration("workspacemcp");
+    const cfg = vscode.workspace.getConfiguration("ideconnect");
     if (
       !cfg.get<boolean>("history.enabled", true) ||
       !cfg.get<boolean>("history.trackUserSaves", true)
@@ -341,11 +341,7 @@ export class FileHistoryController implements vscode.Disposable {
     const revs = rel && store ? store.getRevisions(rel, 50) : [];
     const hasHist = revs.length > 0;
 
-    await vscode.commands.executeCommand(
-      "setContext",
-      "workspacemcp.activeFileHasHistory",
-      hasHist,
-    );
+    await vscode.commands.executeCommand("setContext", "ideconnect.activeFileHasHistory", hasHist);
 
     if (!hasHist || !rel) {
       this.statusItem.hide();
@@ -355,13 +351,13 @@ export class FileHistoryController implements vscode.Disposable {
 
     const aiCount = revs.filter((r) => r.tool !== "user").length;
     this.statusItem.text = `$(history) ${aiCount || revs.length} AI edit${(aiCount || revs.length) === 1 ? "" : "s"}`;
-    this.statusItem.tooltip = `WorkspaceMCP AI Edit History for ${rel} (${revs.length} total revisions)`;
+    this.statusItem.tooltip = `IDEConnect AI Edit History for ${rel} (${revs.length} total revisions)`;
     this.statusItem.show();
 
     if (!editor || vscode.window.visibleTextEditors.length === 0) {
       return;
     }
-    const cfg = vscode.workspace.getConfiguration("workspacemcp");
+    const cfg = vscode.workspace.getConfiguration("ideconnect");
     if (
       !cfg.get<boolean>("history.enabled", true) ||
       !cfg.get<boolean>("history.gutter", true) ||
@@ -388,8 +384,8 @@ export class FileHistoryController implements vscode.Disposable {
     const decorations: vscode.DecorationOptions[] = ranges.map((r) => {
       const hover = new vscode.MarkdownString(
         `**${latestAi.client}** edited (\`${latestAi.tool}\`, ${age}, +${latestAi.stats.added} -${latestAi.stats.removed})\n\n` +
-          `[View Diff](command:workspacemcp.history.showForFile) · ` +
-          `[Revert Hunk](command:workspacemcp.history.revertLatestHunk?${encodeURIComponent(JSON.stringify([rel, r.hunkIndex]))})`,
+          `[View Diff](command:ideconnect.history.showForFile) · ` +
+          `[Revert Hunk](command:ideconnect.history.revertLatestHunk?${encodeURIComponent(JSON.stringify([rel, r.hunkIndex]))})`,
       );
       hover.isTrusted = true;
       return {
@@ -600,7 +596,7 @@ export class FileHistoryController implements vscode.Disposable {
     if (uri) {
       await vscode.window.showTextDocument(uri, { preview: false });
     }
-    await vscode.commands.executeCommand("workspacemcp.fileHistory.focus");
+    await vscode.commands.executeCommand("ideconnect.fileHistory.focus");
   }
 
   private buildDiffSelection(

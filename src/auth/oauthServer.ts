@@ -47,8 +47,8 @@ const AUTH_CODE_TTL_MS = 5 * 60 * 1000;
 // expires_in is omitted from token responses (optional per RFC 6749) so clients never schedule a refresh.
 const REFRESH_TOKEN_TTL_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 const MAX_FORM_BYTES = 64 * 1024;
-const OAUTH_CLIENTS_SECRET_KEY = "workspacemcp.oauth.clients.v1";
-const OAUTH_REFRESH_SECRET_KEY = "workspacemcp.oauth.refresh.v1";
+const OAUTH_CLIENTS_SECRET_KEY = "ideconnect.oauth.clients.v1";
+const OAUTH_REFRESH_SECRET_KEY = "ideconnect.oauth.refresh.v1";
 const MAX_STORED_CLIENTS = 20;
 const REGISTER_WINDOW_MS = 60 * 60 * 1000;
 
@@ -457,7 +457,7 @@ export class McpOAuthHandler {
             codeChallengeMethod,
             scope,
             requireAuth: this.requireAuth,
-            error: "Invalid WorkspaceMCP authentication token. Copy it from VS Code and try again.",
+            error: "Invalid IDEConnect authentication token. Copy it from VS Code and try again.",
           }),
         );
         return;
@@ -570,7 +570,7 @@ export class McpOAuthHandler {
         return;
       }
 
-      let accessToken = "workspacemcp-no-auth";
+      let accessToken = "ideconnect-no-auth";
       let grantTokenId = "no-auth";
       if (this.requireAuth) {
         const grant = await this.auth.createOAuthGrantToken({
@@ -624,7 +624,7 @@ export class McpOAuthHandler {
         return;
       }
 
-      let accessToken = "workspacemcp-no-auth";
+      let accessToken = "ideconnect-no-auth";
       let nextGrantTokenId = "no-auth";
       if (this.requireAuth) {
         const active = await this.auth.hasActiveGrant(entry.grantTokenId);
@@ -808,10 +808,10 @@ function escapeHtml(text: string): string {
 function renderErrorPage(message: string): string {
   return `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>WorkspaceMCP OAuth Error</title></head>
+<head><meta charset="utf-8"><title>IDEConnect OAuth Error</title></head>
 <body style="font-family:system-ui,sans-serif;background:#111;color:#eee;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0">
   <div style="max-width:440px;padding:24px;background:#1c1c1e;border:1px solid #333;border-radius:12px">
-    <h2 style="margin-top:0">WorkspaceMCP Authorization Error</h2>
+    <h2 style="margin-top:0">IDEConnect Authorization Error</h2>
     <p style="color:#f87171">${escapeHtml(message)}</p>
   </div>
 </body>
@@ -835,7 +835,7 @@ function renderAuthorizePage(opts: {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Authorize WorkspaceMCP</title>
+  <title>Authorize IDEConnect</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #0f1115; color: #e5e7eb; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 16px; }
     .card { width: 100%; max-width: 440px; background: #181b22; border: 1px solid #2b303b; border-radius: 14px; padding: 24px; box-sizing: border-box; }
@@ -854,8 +854,8 @@ function renderAuthorizePage(opts: {
 </head>
 <body>
   <div class="card">
-    <h1>Authorize WorkspaceMCP</h1>
-    <p><strong>${escapeHtml(opts.clientName)}</strong> wants to connect to your WorkspaceMCP VS Code workspace.</p>
+    <h1>Authorize IDEConnect</h1>
+    <p><strong>${escapeHtml(opts.clientName)}</strong> wants to connect to your IDEConnect VS Code workspace.</p>
     <p style="font-size:16px;font-weight:600;color:#f9fafb;background:#111827;padding:10px 12px;border-radius:8px;border:1px solid #374151;">You will be sent back to ${escapeHtml(opts.redirectHost)}.</p>
     ${opts.error ? `<div class="error">${escapeHtml(opts.error)}</div>` : ""}
     <form method="POST" action="/oauth/authorize">
@@ -867,7 +867,7 @@ function renderAuthorizePage(opts: {
       <input type="hidden" name="scope" value="${escapeHtml(opts.scope)}">
       ${
         opts.requireAuth
-          ? `<label for="token">WorkspaceMCP MCP Authentication Token</label>
+          ? `<label for="token">IDEConnect MCP Authentication Token</label>
              <div class="token-row">
                <input id="token" name="token" type="password" placeholder="local_..." autocomplete="off" spellcheck="false" required autofocus>
                <button type="button" class="toggle" id="toggle-token" aria-controls="token" aria-pressed="false">Show</button>

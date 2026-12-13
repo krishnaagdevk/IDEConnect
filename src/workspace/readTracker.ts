@@ -1,4 +1,4 @@
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 
 export type ReadCheckStatus = "ok" | "never_read" | "stale";
 
@@ -55,12 +55,12 @@ export function buildReadRequiredError(
   status: "never_read" | "stale",
   _currentContent: string,
   currentSha256: string,
-): WorkspaceMCPError {
+): IDEConnectError {
   const reason =
     status === "never_read"
       ? `File '${displayPath}' has not been read in this session.`
       : `File '${displayPath}' changed on disk since you last read it.`;
-  return new WorkspaceMCPError(
+  return new IDEConnectError(
     "READ_REQUIRED",
     `${reason} Call read_file first (sha256: ${currentSha256}).`,
   );

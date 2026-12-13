@@ -44,7 +44,7 @@ export interface HubAuthData {
 }
 
 export function defaultHubBaseDir(): string {
-  return path.join(os.homedir(), ".workspacemcp");
+  return path.join(os.homedir(), ".ideconnect");
 }
 
 export function hubRegistryPath(baseDir: string = defaultHubBaseDir()): string {

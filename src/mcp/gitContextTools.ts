@@ -1,7 +1,7 @@
 // Git and project-context tools, moved out of tools.ts (no behaviour change).
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 import {
   buildBudgetInfo,
   clampMaxChars,
@@ -75,7 +75,7 @@ export function registerGitTools(server: McpServer, ctx: ToolHandlersContext): v
             "git_diff",
           );
           if (decision === "deny") {
-            throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Diff denied by the user.");
+            throw new IDEConnectError("USER_PERMISSION_DENIED", "Diff denied by the user.");
           }
           includeSensitive = true;
         }
@@ -137,7 +137,7 @@ export function registerGitTools(server: McpServer, ctx: ToolHandlersContext): v
             "git_blame",
           );
           if (decision === "deny") {
-            throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Blame denied by the user.");
+            throw new IDEConnectError("USER_PERMISSION_DENIED", "Blame denied by the user.");
           }
         }
         const git = gitProviderForRoot(resolved.fs.root);

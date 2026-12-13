@@ -9,7 +9,7 @@ export interface SystemPromptInput {
   todosSummary?: string;
 }
 
-const INSTRUCTION_CANDIDATES = ["AGENTS.md", "CLAUDE.md", ".workspacemcp/instructions.md"];
+const INSTRUCTION_CANDIDATES = ["AGENTS.md", "CLAUDE.md", ".ideconnect/instructions.md"];
 
 /** First usable instructions file, read with the same checks as any tool read. Never prompts. */
 export async function loadProjectInstructions(
@@ -46,7 +46,7 @@ export async function loadProjectInstructions(
 export function buildAgentSystemPrompt(input: SystemPromptInput): string {
   const sections: string[] = [
     [
-      "You are WorkspaceMCP Agent, a careful TypeScript/software engineering assistant.",
+      "You are IDEConnect Agent, a careful TypeScript/software engineering assistant.",
       "Rules:",
       "- Read files before editing them.",
       "- Prefer small, surgical edits (edit_file, apply_patch).",

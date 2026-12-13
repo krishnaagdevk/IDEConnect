@@ -15,29 +15,29 @@ describe("package.json security settings scope", () => {
 
     const props = pkg.contributes?.configuration?.properties ?? {};
     const requiredMachineKeys = [
-      "workspacemcp.autonomy",
-      "workspacemcp.turboMode",
-      "workspacemcp.turbo.autoOffMinutes",
-      "workspacemcp.mcp.requireAuth",
-      "workspacemcp.mcp.port",
-      "workspacemcp.ngrok.enabled",
-      "workspacemcp.ngrok.authtoken",
-      "workspacemcp.ngrok.domain",
-      "workspacemcp.ngrok.allowEphemeralFallback",
-      "workspacemcp.public.provider",
-      "workspacemcp.cloudflared.path",
-      "workspacemcp.hub.enabled",
-      "workspacemcp.hub.port",
-      "workspacemcp.hub.routeRootToFocusedWindow",
-      "workspacemcp.clients.geminiTrust",
-      "workspacemcp.auditLogEnabled",
-      "workspacemcp.edit.requireRead",
-      "workspacemcp.approvalTimeoutMs",
-      "workspacemcp.sensitive.askPatterns",
-      "workspacemcp.sensitive.denyPatterns",
-      "workspacemcp.approvals.maxPending",
-      "workspacemcp.approvals.denyCooldownMs",
-      "workspacemcp.http.allowedPorts",
+      "ideconnect.autonomy",
+      "ideconnect.turboMode",
+      "ideconnect.turbo.autoOffMinutes",
+      "ideconnect.mcp.requireAuth",
+      "ideconnect.mcp.port",
+      "ideconnect.ngrok.enabled",
+      "ideconnect.ngrok.authtoken",
+      "ideconnect.ngrok.domain",
+      "ideconnect.ngrok.allowEphemeralFallback",
+      "ideconnect.public.provider",
+      "ideconnect.cloudflared.path",
+      "ideconnect.hub.enabled",
+      "ideconnect.hub.port",
+      "ideconnect.hub.routeRootToFocusedWindow",
+      "ideconnect.clients.geminiTrust",
+      "ideconnect.auditLogEnabled",
+      "ideconnect.edit.requireRead",
+      "ideconnect.approvalTimeoutMs",
+      "ideconnect.sensitive.askPatterns",
+      "ideconnect.sensitive.denyPatterns",
+      "ideconnect.approvals.maxPending",
+      "ideconnect.approvals.denyCooldownMs",
+      "ideconnect.http.allowedPorts",
     ];
 
     for (const key of requiredMachineKeys) {
@@ -54,7 +54,7 @@ describe("package.json autonomy default", () => {
       contributes: { configuration: { properties: Record<string, { default?: unknown }> } };
     };
     assert.equal(
-      pkg.contributes.configuration.properties["workspacemcp.autonomy"]?.default,
+      pkg.contributes.configuration.properties["ideconnect.autonomy"]?.default,
       "workspace-auto",
     );
   });

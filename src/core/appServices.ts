@@ -5,7 +5,7 @@ import { AuditEngine } from "../audit/auditEngine.js";
 import { ActivityBus } from "../audit/activityBus.js";
 import { UsageMeter } from "../audit/usageMeter.js";
 import { ContextEngine } from "../context/contextEngine.js";
-import { loadWorkspaceMCPLimits } from "../config/limits.js";
+import { loadIDEConnectLimits } from "../config/limits.js";
 import { loadExecutionLimits, type ExecutionLimits } from "../config/executionLimits.js";
 import { ProcessManager } from "../execution/processManager.js";
 import { JobManager } from "../execution/jobManager.js";
@@ -62,7 +62,7 @@ export class AppServices {
   }
 
   static create(vscodeContext: vscode.ExtensionContext): AppServices {
-    const config = vscode.workspace.getConfiguration("workspacemcp");
+    const config = vscode.workspace.getConfiguration("ideconnect");
     return new AppServices(
       vscodeContext,
       config.get<boolean>("auditLogEnabled", true),
@@ -72,7 +72,7 @@ export class AppServices {
 
   async bindWorkspace(folders: readonly vscode.WorkspaceFolder[]): Promise<void> {
     this.workspace = await WorkspaceManager.create(folders);
-    this.security = new SecurityEngine(this.workspace, loadWorkspaceMCPLimits());
+    this.security = new SecurityEngine(this.workspace, loadIDEConnectLimits());
     this.executionLimits = loadExecutionLimits();
     this.jobs?.disposeAll();
     this.processes?.disposeAll();
@@ -86,7 +86,7 @@ export class AppServices {
         `edit-history-${this.context.projectId()}.json`,
       ),
     );
-    const config = vscode.workspace.getConfiguration("workspacemcp");
+    const config = vscode.workspace.getConfiguration("ideconnect");
     this.fileHistory = new FileHistoryStore({
       storageRoot: this.vscodeContext.globalStorageUri.fsPath,
       projectId: this.context.projectId(),
@@ -97,11 +97,11 @@ export class AppServices {
   }
 
   refreshConfig(): void {
-    const config = vscode.workspace.getConfiguration("workspacemcp");
+    const config = vscode.workspace.getConfiguration("ideconnect");
     this.audit.setEnabled(config.get<boolean>("auditLogEnabled", true));
     this.context.setEnabled(config.get<boolean>("contextEnabled", true));
     if (this.workspace) {
-      this.security = new SecurityEngine(this.workspace, loadWorkspaceMCPLimits());
+      this.security = new SecurityEngine(this.workspace, loadIDEConnectLimits());
       this.executionLimits = loadExecutionLimits();
     }
   }

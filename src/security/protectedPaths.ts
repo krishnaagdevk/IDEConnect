@@ -24,7 +24,7 @@ export function isProtectedPath(
 
 export function protectedPathMessage(relativePath: string): string {
   if (relativePath === ".git" || relativePath.startsWith(".git/")) {
-    return "Deletion of the .git directory is disabled in WorkspaceMCP.";
+    return "Deletion of the .git directory is disabled in IDEConnect.";
   }
-  return "This path is protected and cannot be modified through WorkspaceMCP.";
+  return "This path is protected and cannot be modified through IDEConnect.";
 }

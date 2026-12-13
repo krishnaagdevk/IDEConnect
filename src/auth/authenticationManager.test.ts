@@ -14,7 +14,7 @@ describe("extractAuthTokenFromHeaders", () => {
   });
 
   it("reads custom header", () => {
-    const token = extractAuthTokenFromHeaders({ "x-workspacemcp-token": "local_xyz" });
+    const token = extractAuthTokenFromHeaders({ "x-ideconnect-token": "local_xyz" });
     assert.equal(token, "local_xyz");
   });
 

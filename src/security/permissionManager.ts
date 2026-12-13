@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import * as vscode from "vscode";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 import { ALLOW, DENY, buildApprovalPrompt } from "./approvalPrompt.js";
 import { runWithDeadlinePause } from "../core/deadline.js";
 import {
@@ -144,7 +144,7 @@ export class PermissionManager {
 
   /** Turbo = legacy flag OR autonomy full/unrestricted. Must match ConnectionService.isTurboMode. */
   isTurboMode(): boolean {
-    const cfg = vscode.workspace.getConfiguration("workspacemcp");
+    const cfg = vscode.workspace.getConfiguration("ideconnect");
     const autonomy = cfg.get<AutonomyLevel>("autonomy", "ask");
     return (
       autonomy === "full" || autonomy === "unrestricted" || cfg.get<boolean>("turboMode", false)
@@ -156,7 +156,7 @@ export class PermissionManager {
     if (this.isTurboMode()) {
       return "unrestricted";
     }
-    return vscode.workspace.getConfiguration("workspacemcp").get<AutonomyLevel>("autonomy", "ask");
+    return vscode.workspace.getConfiguration("ideconnect").get<AutonomyLevel>("autonomy", "ask");
   }
 
   private checkPolicy(
@@ -168,9 +168,9 @@ export class PermissionManager {
     if (sens.hardDenied) {
       this.logPermissionResult(toolName, target, "denied");
       this.recordSensitiveAudit(toolName, target, "DENIED", sens.matchedRule);
-      throw new WorkspaceMCPError(
+      throw new IDEConnectError(
         "SENSITIVE_ACCESS_DENIED",
-        "This file is blocked by your WorkspaceMCP deny rules. Do not try other tools to read it.",
+        "This file is blocked by your IDEConnect deny rules. Do not try other tools to read it.",
       );
     }
     const policy = this.toolPermissions.getLevel(toolName);
@@ -408,7 +408,7 @@ export class PermissionManager {
 
         const header = `${client} wants to change ${operations.length} files: ${editedCount} edited, ${createdCount} created, ${deletedCount} DELETED.`;
         const body = [
-          highRisk ? "WorkspaceMCP — HIGH RISK PATCH" : "WorkspaceMCP — Multi-File Patch",
+          highRisk ? "IDEConnect — HIGH RISK PATCH" : "IDEConnect — Multi-File Patch",
           "",
           header,
           "",
@@ -767,7 +767,7 @@ export class PermissionManager {
           toolName,
           summaryTarget,
           [
-            "WorkspaceMCP — Run project scripts?",
+            "IDEConnect — Run project scripts?",
             "",
             `${client} wants to run these scripts from ${files}:`,
             "",
@@ -971,7 +971,7 @@ export class PermissionManager {
 
   private approvalTimeoutMs(): number {
     const configured = vscode.workspace
-      .getConfiguration("workspacemcp")
+      .getConfiguration("ideconnect")
       .get<number>("approvalTimeoutMs", DEFAULT_APPROVAL_TIMEOUT_MS);
     return Number.isFinite(configured) && configured >= 0
       ? configured
@@ -980,12 +980,12 @@ export class PermissionManager {
 
   private isNonBlockingApprovals(): boolean {
     return vscode.workspace
-      .getConfiguration("workspacemcp")
+      .getConfiguration("ideconnect")
       .get<boolean>("nonBlockingApprovals", true);
   }
 
   private isShowDiffOnPrompt(): boolean {
-    return vscode.workspace.getConfiguration("workspacemcp").get<boolean>("showDiffOnPrompt", true);
+    return vscode.workspace.getConfiguration("ideconnect").get<boolean>("showDiffOnPrompt", true);
   }
 
   private showModalWithTimeout(
@@ -1042,7 +1042,7 @@ export class PermissionManager {
     const effectiveModal = modal || !this.isNonBlockingApprovals();
     const promptMessage = effectiveModal
       ? message
-      : `${message}\n\n(You can also approve or deny in the WorkspaceMCP sidebar.)`;
+      : `${message}\n\n(You can also approve or deny in the IDEConnect sidebar.)`;
 
     let settled = false;
     const promptPromise = vscode.window.showWarningMessage(
@@ -1107,7 +1107,7 @@ export class PermissionManager {
       const choice = await Promise.race([promptPromise, externalPromise, timeoutPromise]);
       settled = true;
       if (timedOut) {
-        throw new WorkspaceMCPError(
+        throw new IDEConnectError(
           "USER_PERMISSION_DENIED",
           `Approval timed out after ${Math.round(timeoutMs / 1000)}s in VS Code. Ask the user to approve it.`,
         );
@@ -1166,14 +1166,14 @@ export class PermissionManager {
       )
       .digest("hex");
 
-    const cfg = vscode.workspace.getConfiguration("workspacemcp");
+    const cfg = vscode.workspace.getConfiguration("ideconnect");
     const maxPending = cfg.get<number>("approvals.maxPending", 10);
     const denyCooldownMs = cfg.get<number>("approvals.denyCooldownMs", 30_000);
 
     const onClientPaused = (pausedClient: string, resume: () => void) => {
       void vscode.window
         .showWarningMessage(
-          `WorkspaceMCP paused ${pausedClient} for 2 minutes after repeated denials.`,
+          `IDEConnect paused ${pausedClient} for 2 minutes after repeated denials.`,
           "Resume now",
         )
         .then((btn) => {

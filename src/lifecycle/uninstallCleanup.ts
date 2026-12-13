@@ -3,14 +3,14 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 /** Must match package.json publisher.name */
-export const EXTENSION_ID = "krishnaagarwal.workspacemcp";
+export const EXTENSION_ID = "krishnaagarwal.ideconnect";
 
 const SECRET_KEY_PREFIXES = [
-  `secret://${EXTENSION_ID}/workspacemcp.`,
+  `secret://${EXTENSION_ID}/ideconnect.`,
   `secret://${EXTENSION_ID}/repobridge.`,
 ];
 
-const SETTING_PREFIX = "workspacemcp.";
+const SETTING_PREFIX = "ideconnect.";
 
 function existingUserDataRoots(): string[] {
   const home = os.homedir();
@@ -32,7 +32,7 @@ function removeExtensionGlobalStorage(userRoot: string): void {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
-function pruneWorkspaceMCPSettings(settingsPath: string): void {
+function pruneIDEConnectSettings(settingsPath: string): void {
   if (!fs.existsSync(settingsPath)) {
     return;
   }
@@ -83,7 +83,7 @@ async function pruneStateDb(dbPath: string): Promise<void> {
     const keysToDelete = keys.filter(
       (key) =>
         SECRET_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)) ||
-        key.includes("workspacemcp.hasCompletedSetup") ||
+        key.includes("ideconnect.hasCompletedSetup") ||
         key.startsWith(`${EXTENSION_ID}:`),
     );
     for (const key of keysToDelete) {
@@ -103,7 +103,7 @@ async function pruneStateDb(dbPath: string): Promise<void> {
 export async function runExtensionUninstallCleanup(): Promise<void> {
   for (const userRoot of existingUserDataRoots()) {
     removeExtensionGlobalStorage(userRoot);
-    pruneWorkspaceMCPSettings(path.join(userRoot, "settings.json"));
+    pruneIDEConnectSettings(path.join(userRoot, "settings.json"));
     await pruneStateDb(path.join(userRoot, "globalStorage", "state.vscdb"));
   }
 }

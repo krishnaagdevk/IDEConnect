@@ -131,9 +131,9 @@ export async function runTokenManager(
         vscode.window.showInformationMessage(`Revoked ${stale.length} unused token(s).`);
       }
     } else if (pick.action === "copyPrimary") {
-      await vscode.commands.executeCommand("workspacemcp.copyAuthToken");
+      await vscode.commands.executeCommand("ideconnect.copyAuthToken");
     } else if (pick.action === "regenPrimary") {
-      await vscode.commands.executeCommand("workspacemcp.regenerateAuthToken");
+      await vscode.commands.executeCommand("ideconnect.regenerateAuthToken");
     }
   }
 }

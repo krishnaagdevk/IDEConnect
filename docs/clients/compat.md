@@ -1,6 +1,6 @@
 # Client Compatibility Matrix
 
-Recorded per client for WorkspaceMCP MCP profiles (`lite`, `core`, `full`). Blank cells indicate behaviour not yet tested against a live client session.
+Recorded per client for IDEConnect MCP profiles (`lite`, `core`, `full`). Blank cells indicate behaviour not yet tested against a live client session.
 
 | Client | Default Profile | Date | Profile Tried | Tools Shown | Call Timeout Observed | Approval Behaviour | Notes |
 |--------|-----------------|------|---------------|-------------|-----------------------|--------------------|-------|

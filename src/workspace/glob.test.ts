@@ -43,7 +43,7 @@ describe("compileGlob & globWorkspaceFiles", () => {
       await fs.mkdir(path.join(tmp, "out"), { recursive: true });
       await fs.writeFile(path.join(tmp, "src", "nested.ts"), "export {};\n");
       await fs.writeFile(path.join(tmp, "out", "ignored.ts"), "export {};\n");
-      await fs.writeFile(path.join(tmp, ".workspacemcp-1234.tmp"), "tmp\n");
+      await fs.writeFile(path.join(tmp, ".ideconnect-1234.tmp"), "tmp\n");
 
       const ws = await WorkspaceFilesystem.create(tmp);
       const res = await globWorkspaceFiles(ws, "*.ts");

@@ -96,7 +96,7 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     name: "undo_edit",
     title: "Undo last edit",
     category: "Workspace",
-    description: "Revert the most recent file or directory modification made by WorkspaceMCP.",
+    description: "Revert the most recent file or directory modification made by IDEConnect.",
     annotations: {
       title: "Undo last edit",
       readOnlyHint: false,
@@ -109,7 +109,7 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     name: "redo_edit",
     title: "Redo last undone edit",
     category: "Workspace",
-    description: "Re-apply the most recently undone WorkspaceMCP edit.",
+    description: "Re-apply the most recently undone IDEConnect edit.",
     annotations: {
       title: "Redo last undone edit",
       readOnlyHint: false,
@@ -506,7 +506,7 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     name: "list_projects",
     title: "List open projects",
     category: "Workspace",
-    description: "List open VS Code / Antigravity projects registered with the WorkspaceMCP Hub.",
+    description: "List open VS Code / Antigravity projects registered with the IDEConnect Hub.",
     annotations: { ...READ_ONLY_CLOSED, title: "List open projects" },
   },
   {

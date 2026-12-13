@@ -1,8 +1,8 @@
-# WorkspaceMCP: agent UX plan (phases 0 to 4)
+# IDEConnect: agent UX plan (phases 0 to 4)
 
 Date: 2026-12-13. Branch at planning time: `fix/phase-5-hygiene`. Baseline: typecheck clean, lint clean, 294 tests passing. Compile was not run.
 
-Goal: make WorkspaceMCP feel like a full coding agent when a web chat (Claude, ChatGPT, Gemini, Grok, Kimi) drives it.
+Goal: make IDEConnect feel like a full coding agent when a web chat (Claude, ChatGPT, Gemini, Grok, Kimi) drives it.
 
 | Phase | What the user gets |
 |---|---|
@@ -151,7 +151,7 @@ The Hub already forwards the `Authorization` header and the query string, so the
 
 ## Phase 2: Web chats receive project rules
 
-**Current flow.** `systemPrompt.ts:15-28` reads the first non-empty of `AGENTS.md`, `CLAUDE.md`, `.workspacemcp/instructions.md` with raw `fs.readFile`: no deny-pattern or symlink checks. `buildSessionBootstrapPayload` (`tools.ts:82-152`) never uses it. That function feeds both the tool and the prompt (`server.ts:504`), so one change covers both.
+**Current flow.** `systemPrompt.ts:15-28` reads the first non-empty of `AGENTS.md`, `CLAUDE.md`, `.ideconnect/instructions.md` with raw `fs.readFile`: no deny-pattern or symlink checks. `buildSessionBootstrapPayload` (`tools.ts:82-152`) never uses it. That function feeds both the tool and the prompt (`server.ts:504`), so one change covers both.
 
 ### Steps
 
@@ -219,16 +219,16 @@ Code fallbacks are already `"ask"`. Leave them.
 2. `src/ui/turboIndicator.ts`: add two pure functions and end the tooltip with "Click to turn it off."
    - `turboOffLevel(saved)` returns `"ask"` if saved is `"ask"`, otherwise `"workspace-auto"`.
    - `shouldShowAutonomyNotice({explicitlySet, legacyTurbo, completedSetup, alreadyHandled})` returns `completedSetup && !explicitlySet && !legacyTurbo && !alreadyHandled`.
-3. `connectionService.toggleTurboMode`: when turning on, save the current `autonomy` in globalState `workspacemcp.autonomyBeforeTurbo`. When turning off, write `turboOffLevel(saved)`. The auto-off timer uses the same path.
+3. `connectionService.toggleTurboMode`: when turning on, save the current `autonomy` in globalState `ideconnect.autonomyBeforeTurbo`. When turning off, write `turboOffLevel(saved)`. The auto-off timer uses the same path.
 4. `connectionService.maybeShowAutonomyNotice()`, called with `void` at the end of `ensureBoot` (after `panel.bindContext`, `extension.ts:529`):
-   - Explicit means `cfg.inspect("autonomy")?.globalValue !== undefined`. `completedSetup` comes from `workspacemcp.hasCompletedSetup`. The flag is `workspacemcp.autonomyNoticeHandled`.
+   - Explicit means `cfg.inspect("autonomy")?.globalValue !== undefined`. `completedSetup` comes from `ideconnect.hasCompletedSetup`. The flag is `ideconnect.autonomyNoticeHandled`.
    - Set the flag before showing, and also on fresh installs, so it never appears twice.
-   - Text: "WorkspaceMCP now asks before AI chats run commands or delete files. File edits still apply automatically. A prompt you don't answer in 45 seconds is refused." Read the seconds from `approvalTimeoutMs`; drop that sentence if it is 0.
+   - Text: "IDEConnect now asks before AI chats run commands or delete files. File edits still apply automatically. A prompt you don't answer in 45 seconds is refused." Read the seconds from `approvalTimeoutMs`; drop that sentence if it is 0.
    - Buttons: "Keep no prompts (Turbo)" and "OK". The first calls `toggleTurboMode()` if Turbo is off.
 5. `panelCards.ts` health card: "ask before changes" becomes "asks before risky actions".
 6. Docs:
    - `docs/SECURITY.md:5-12`: new default; `full` equals `unrestricted`; deletes and sensitive files prompt except in Turbo.
-   - `README.md`: add `workspacemcp.autonomy` and `workspacemcp.approvalTimeoutMs` to "Settings worth knowing".
+   - `README.md`: add `ideconnect.autonomy` and `ideconnect.approvalTimeoutMs` to "Settings worth knowing".
    - `docs/TROUBLESHOOTING.md`, "Approval timed out": for unattended chats, use "Allow for session", trust check scripts, raise `approvalTimeoutMs`, or turn on Turbo.
 
 **Effect on unattended chats.** File edits keep working. Commands not on the safe list, first-time check scripts, deletes, and edits to `package.json`, `.github`, `.vscode` and `.env` wait 45 seconds. They then return `USER_PERMISSION_DENIED`, which tells the model to stop and ask.
@@ -264,7 +264,7 @@ Code fallbacks are already `"ask"`. Leave them.
 | Goal | `currentObjective`; who and when from the last `history` entry with that field |
 | Current step | `activeTask` and `taskStatus` |
 | Checklist | `completedTodos` (new, ticked), then `todos` |
-| Files changed | `recentFiles` touched since the goal was set (else the last hour); the button runs `workspacemcp.reviewChanges` |
+| Files changed | `recentFiles` touched since the goal was set (else the last hour); the button runs `ideconnect.reviewChanges` |
 | Checks | `lastCheck`: passed, failed, not run, or "passed, but files changed since" (compare with `recentFiles[0].timestamp`, as in `gitContextTools.ts:235-242`) |
 | Per chat: now | `activity.inFlight()` where `client === clientName`, else the last tool and time |
 | Per chat: waiting | `PermissionManager.listPendingApprovals()` by client |
@@ -287,11 +287,11 @@ Gemini   Paused                          [Resume]
 
 **States**
 
-- Server stopped: "Start WorkspaceMCP to see what your chats are doing."
+- Server stopped: "Start IDEConnect to see what your chats are doing."
 - No chats: existing text, "No chat has called a tool in the last 10 minutes."
 - Model never updated it: "This chat has not shared a goal yet. Its tool calls still show below." with the existing `copyAgentInstructions` button. Files, checks and per-chat activity still work because they come from tool calls.
 - `contextEnabled: false`: "Project context is turned off in settings, so there is no goal or checklist."
-- Read error: "Could not read the project context. Use Edit Context or restart WorkspaceMCP."
+- Read error: "Could not read the project context. Use Edit Context or restart IDEConnect."
 - Loading: no spinner, because the panel paints after the context is read. Running calls show "Running ...".
 
 ### Pause and Stop
@@ -305,7 +305,7 @@ Text returned to the model:
 
 ```
 [CHAT_PAUSED] The user paused this chat in VS Code, so 'edit_file' was not run.
-Next step: Stop calling tools. Tell the user you are paused, summarise what is done and what is left, and wait for them to resume you in the WorkspaceMCP sidebar.
+Next step: Stop calling tools. Tell the user you are paused, summarise what is done and what is left, and wait for them to resume you in the IDEConnect sidebar.
 ```
 
 ### Steps
@@ -313,7 +313,7 @@ Next step: Stop calling tools. Tell the user you are paused, summarise what is d
 1. `core/errors.ts`: add `CHAT_PAUSED` with that next step; not retryable.
 2. `clientIdentity.ts`, `ActiveClientRegistry`: add a `paused` Set, `setPaused(key, on)`, `isPaused(key)`, and `paused: boolean` in `list()`. `prune()` must keep paused clients, or they could never be resumed.
 3. `server.ts`:
-   - In `wrappedCb`, after the scope check and before idempotency (`:368`): if paused, call `ctx.onToolCall?.(name)`, record the activity (`DENIED`, detail `CHAT_PAUSED`) and an audit entry like the scope one at `:349`, then return `toolErrorFromWorkspaceMCP(...)`. The built-in agent does not pass through here, so it is unaffected.
+   - In `wrappedCb`, after the scope check and before idempotency (`:368`): if paused, call `ctx.onToolCall?.(name)`, record the activity (`DENIED`, detail `CHAT_PAUSED`) and an audit entry like the scope one at `:349`, then return `toolErrorFromIDEConnect(...)`. The built-in agent does not pass through here, so it is unaffected.
    - Add `clientKey`, `paused` and `lastTool` to `McpSessionSummary` and fill them in `listSessions()`.
 4. `processManager.ts`: add `async stopOwned(owner): Promise<number>`, which calls `stopProcess(id, true)` on running entries with that owner.
 5. `permissionManager.ts`: add `static resumeClient(label)` calling `approvalQueue.resumeClient`. Three denials from Stop trigger the automatic 2-minute pause, so Resume must clear it.

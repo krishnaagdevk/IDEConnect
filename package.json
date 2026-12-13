@@ -1,21 +1,21 @@
 {
-  "name": "workspacemcp",
-  "displayName": "WorkspaceMCP",
-  "description": "WorkspaceMCP for VS Code: connect Claude, ChatGPT, Gemini, and other MCP clients to your workspace with authenticated tools for files, git, terminal, tests, and diagnostics.",
+  "name": "ideconnect",
+  "displayName": "IDEConnect",
+  "description": "IDEConnect for VS Code: connect Claude, ChatGPT, Gemini, and other MCP clients to your workspace with authenticated tools for files, git, terminal, tests, and diagnostics.",
   "version": "1.1.0",
   "publisher": "krishnaagarwal",
   "license": "MIT",
-  "homepage": "https://github.com/krishnaagarwal/workspace-mcp#readme",
+  "homepage": "https://github.com/krishnaagarwal/ide-connect#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/krishnaagarwal/workspace-mcp.git"
+    "url": "https://github.com/krishnaagarwal/ide-connect.git"
   },
   "bugs": {
-    "url": "https://github.com/krishnaagarwal/workspace-mcp/issues"
+    "url": "https://github.com/krishnaagarwal/ide-connect/issues"
   },
-  "icon": "public/workspacemcp.png",
+  "icon": "public/ideconnect.png",
   "keywords": [
-    "workspacemcp",
+    "ideconnect",
     "mcp",
     "model context protocol",
     "claude",
@@ -47,299 +47,299 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "workspacemcp",
-          "title": "WorkspaceMCP",
-          "icon": "public/workspacemcp-activitybar.svg"
+          "id": "ideconnect",
+          "title": "IDEConnect",
+          "icon": "public/ideconnect-activitybar.svg"
         }
       ]
     },
     "views": {
-      "workspacemcp": [
+      "ideconnect": [
         {
           "type": "webview",
-          "id": "workspacemcp.sidebar",
-          "name": "WorkspaceMCP",
-          "icon": "public/workspacemcp-activitybar.svg"
+          "id": "ideconnect.sidebar",
+          "name": "IDEConnect",
+          "icon": "public/ideconnect-activitybar.svg"
         },
         {
-          "id": "workspacemcp.activityFeed",
+          "id": "ideconnect.activityFeed",
           "name": "Live Activity",
-          "icon": "public/workspacemcp-activitybar.svg"
+          "icon": "public/ideconnect-activitybar.svg"
         },
         {
-          "id": "workspacemcp.fileHistory",
+          "id": "ideconnect.fileHistory",
           "name": "AI Edit History",
-          "icon": "public/workspacemcp-activitybar.svg"
+          "icon": "public/ideconnect-activitybar.svg"
         },
         {
           "type": "webview",
-          "id": "workspacemcp.agentChat",
-          "name": "WorkspaceMCP Agent",
-          "icon": "public/workspacemcp-activitybar.svg"
+          "id": "ideconnect.agentChat",
+          "name": "IDEConnect Agent",
+          "icon": "public/ideconnect-activitybar.svg"
         }
       ]
     },
     "commands": [
       {
-        "command": "workspacemcp.open",
-        "title": "WorkspaceMCP: Open"
+        "command": "ideconnect.open",
+        "title": "IDEConnect: Open"
       },
       {
-        "command": "workspacemcp.openInEditor",
-        "title": "WorkspaceMCP: Open in Editor Tab"
+        "command": "ideconnect.openInEditor",
+        "title": "IDEConnect: Open in Editor Tab"
       },
       {
-        "command": "workspacemcp.focusSidebar",
-        "title": "WorkspaceMCP: Focus Sidebar"
+        "command": "ideconnect.focusSidebar",
+        "title": "IDEConnect: Focus Sidebar"
       },
       {
-        "command": "workspacemcp.openSettings",
-        "title": "WorkspaceMCP: Open Settings"
+        "command": "ideconnect.openSettings",
+        "title": "IDEConnect: Open Settings"
       },
       {
-        "command": "workspacemcp.openPermissions",
-        "title": "WorkspaceMCP: Configure Permissions"
+        "command": "ideconnect.openPermissions",
+        "title": "IDEConnect: Configure Permissions"
       },
       {
-        "command": "workspacemcp.toggleTurboMode",
-        "title": "WorkspaceMCP: Toggle Turbo Mode (Auto-Approve All)"
+        "command": "ideconnect.toggleTurboMode",
+        "title": "IDEConnect: Toggle Turbo Mode (Auto-Approve All)"
       },
       {
-        "command": "workspacemcp.undoLastEdit",
-        "title": "WorkspaceMCP: Undo Last AI Edit"
+        "command": "ideconnect.undoLastEdit",
+        "title": "IDEConnect: Undo Last AI Edit"
       },
       {
-        "command": "workspacemcp.redoLastEdit",
-        "title": "WorkspaceMCP: Redo Last Undone AI Edit"
+        "command": "ideconnect.redoLastEdit",
+        "title": "IDEConnect: Redo Last Undone AI Edit"
       },
       {
-        "command": "workspacemcp.clearSessionApprovals",
-        "title": "WorkspaceMCP: Clear Session Approvals"
+        "command": "ideconnect.clearSessionApprovals",
+        "title": "IDEConnect: Clear Session Approvals"
       },
       {
-        "command": "workspacemcp.approveAllPending",
-        "title": "WorkspaceMCP: Approve all pending"
+        "command": "ideconnect.approveAllPending",
+        "title": "IDEConnect: Approve all pending"
       },
       {
-        "command": "workspacemcp.start",
-        "title": "WorkspaceMCP: Start"
+        "command": "ideconnect.start",
+        "title": "IDEConnect: Start"
       },
       {
-        "command": "workspacemcp.stop",
-        "title": "WorkspaceMCP: Stop"
+        "command": "ideconnect.stop",
+        "title": "IDEConnect: Stop"
       },
       {
-        "command": "workspacemcp.exportProjectMemory",
-        "title": "WorkspaceMCP: Export project memory to repo"
+        "command": "ideconnect.exportProjectMemory",
+        "title": "IDEConnect: Export project memory to repo"
       },
       {
-        "command": "workspacemcp.copyAgentInstructions",
-        "title": "WorkspaceMCP: Copy agent instructions"
+        "command": "ideconnect.copyAgentInstructions",
+        "title": "IDEConnect: Copy agent instructions"
       },
       {
-        "command": "workspacemcp.recover",
-        "title": "WorkspaceMCP: Recover (undo, history, checkpoints)"
+        "command": "ideconnect.recover",
+        "title": "IDEConnect: Recover (undo, history, checkpoints)"
       },
       {
-        "command": "workspacemcp.sendProblemsToChat",
-        "title": "WorkspaceMCP: Send Problems to Chat (Gemini / ChatGPT)"
+        "command": "ideconnect.sendProblemsToChat",
+        "title": "IDEConnect: Send Problems to Chat (Gemini / ChatGPT)"
       },
       {
-        "command": "workspacemcp.sendTerminalToChat",
-        "title": "WorkspaceMCP: Send Terminal Output to Chat (Gemini / ChatGPT)"
+        "command": "ideconnect.sendTerminalToChat",
+        "title": "IDEConnect: Send Terminal Output to Chat (Gemini / ChatGPT)"
       },
       {
-        "command": "workspacemcp.restart",
-        "title": "WorkspaceMCP: Restart"
+        "command": "ideconnect.restart",
+        "title": "IDEConnect: Restart"
       },
       {
-        "command": "workspacemcp.copyConnectorUrl",
-        "title": "WorkspaceMCP: Copy MCP Endpoint"
+        "command": "ideconnect.copyConnectorUrl",
+        "title": "IDEConnect: Copy MCP Endpoint"
       },
       {
-        "command": "workspacemcp.copyAuthenticatedConnectorUrl",
-        "title": "WorkspaceMCP: Copy MCP Endpoint (with token, for Claude)"
+        "command": "ideconnect.copyAuthenticatedConnectorUrl",
+        "title": "IDEConnect: Copy MCP Endpoint (with token, for Claude)"
       },
       {
-        "command": "workspacemcp.copyGeminiConfig",
-        "title": "WorkspaceMCP: Copy MCP Config (for Gemini CLI)"
+        "command": "ideconnect.copyGeminiConfig",
+        "title": "IDEConnect: Copy MCP Config (for Gemini CLI)"
       },
       {
-        "command": "workspacemcp.copyGeminiLowTokenConfig",
-        "title": "WorkspaceMCP: Copy Gemini config (low-token)"
+        "command": "ideconnect.copyGeminiLowTokenConfig",
+        "title": "IDEConnect: Copy Gemini config (low-token)"
       },
       {
-        "command": "workspacemcp.createGeminiMd",
-        "title": "WorkspaceMCP: Create GEMINI.md"
+        "command": "ideconnect.createGeminiMd",
+        "title": "IDEConnect: Create GEMINI.md"
       },
       {
-        "command": "workspacemcp.copyClaudeCodeConfig",
-        "title": "WorkspaceMCP: Copy MCP Config (for Claude Code)"
+        "command": "ideconnect.copyClaudeCodeConfig",
+        "title": "IDEConnect: Copy MCP Config (for Claude Code)"
       },
       {
-        "command": "workspacemcp.copyCursorConfig",
-        "title": "WorkspaceMCP: Copy MCP Config (for Cursor)"
+        "command": "ideconnect.copyCursorConfig",
+        "title": "IDEConnect: Copy MCP Config (for Cursor)"
       },
       {
-        "command": "workspacemcp.copyVsCodeConfig",
-        "title": "WorkspaceMCP: Copy MCP Config (for VS Code)"
+        "command": "ideconnect.copyVsCodeConfig",
+        "title": "IDEConnect: Copy MCP Config (for VS Code)"
       },
       {
-        "command": "workspacemcp.copyCodexConfig",
-        "title": "WorkspaceMCP: Copy MCP Config (for Codex)"
+        "command": "ideconnect.copyCodexConfig",
+        "title": "IDEConnect: Copy MCP Config (for Codex)"
       },
       {
-        "command": "workspacemcp.copyKimiConfig",
-        "title": "WorkspaceMCP: Copy MCP Config (for Kimi CLI)"
+        "command": "ideconnect.copyKimiConfig",
+        "title": "IDEConnect: Copy MCP Config (for Kimi CLI)"
       },
       {
-        "command": "workspacemcp.exportKimiPlugin",
-        "title": "WorkspaceMCP: Export Kimi Plugin (.kplugin)"
+        "command": "ideconnect.exportKimiPlugin",
+        "title": "IDEConnect: Export Kimi Plugin (.kplugin)"
       },
       {
-        "command": "workspacemcp.showConnector",
-        "title": "WorkspaceMCP: Show Connector"
+        "command": "ideconnect.showConnector",
+        "title": "IDEConnect: Show Connector"
       },
       {
-        "command": "workspacemcp.copyHandoffPrompt",
-        "title": "WorkspaceMCP: Copy AI Handoff Prompt"
+        "command": "ideconnect.copyHandoffPrompt",
+        "title": "IDEConnect: Copy AI Handoff Prompt"
       },
       {
-        "command": "workspacemcp.openProjectContext",
-        "title": "WorkspaceMCP: View / Edit Project Context"
+        "command": "ideconnect.openProjectContext",
+        "title": "IDEConnect: View / Edit Project Context"
       },
       {
-        "command": "workspacemcp.testConnection",
-        "title": "WorkspaceMCP: Test Connection"
+        "command": "ideconnect.testConnection",
+        "title": "IDEConnect: Test Connection"
       },
       {
-        "command": "workspacemcp.createNamedToken",
-        "title": "WorkspaceMCP: Create Client Token (Named)"
+        "command": "ideconnect.createNamedToken",
+        "title": "IDEConnect: Create Client Token (Named)"
       },
       {
-        "command": "workspacemcp.revokeNamedToken",
-        "title": "WorkspaceMCP: Revoke Client Token"
+        "command": "ideconnect.revokeNamedToken",
+        "title": "IDEConnect: Revoke Client Token"
       },
       {
-        "command": "workspacemcp.openLocalConnector",
-        "title": "WorkspaceMCP: Open Connector in Browser"
+        "command": "ideconnect.openLocalConnector",
+        "title": "IDEConnect: Open Connector in Browser"
       },
       {
-        "command": "workspacemcp.copyAuthToken",
-        "title": "WorkspaceMCP: Copy MCP Authentication Token"
+        "command": "ideconnect.copyAuthToken",
+        "title": "IDEConnect: Copy MCP Authentication Token"
       },
       {
-        "command": "workspacemcp.regenerateAuthToken",
-        "title": "WorkspaceMCP: Regenerate Authentication Token"
+        "command": "ideconnect.regenerateAuthToken",
+        "title": "IDEConnect: Regenerate Authentication Token"
       },
       {
-        "command": "workspacemcp.configureNgrok",
-        "title": "WorkspaceMCP: Configure ngrok"
+        "command": "ideconnect.configureNgrok",
+        "title": "IDEConnect: Configure ngrok"
       },
       {
-        "command": "workspacemcp.viewAuditLog",
-        "title": "WorkspaceMCP: View Audit Log"
+        "command": "ideconnect.viewAuditLog",
+        "title": "IDEConnect: View Audit Log"
       },
       {
-        "command": "workspacemcp.clearAuditLog",
-        "title": "WorkspaceMCP: Clear Audit Log"
+        "command": "ideconnect.clearAuditLog",
+        "title": "IDEConnect: Clear Audit Log"
       },
       {
-        "command": "workspacemcp.history.showForFile",
-        "title": "WorkspaceMCP: Show AI Edit History",
+        "command": "ideconnect.history.showForFile",
+        "title": "IDEConnect: Show AI Edit History",
         "icon": "$(history)"
       },
       {
-        "command": "workspacemcp.manageTokens",
-        "title": "WorkspaceMCP: Manage Client Tokens",
+        "command": "ideconnect.manageTokens",
+        "title": "IDEConnect: Manage Client Tokens",
         "icon": "$(shield)"
       },
       {
-        "command": "workspacemcp.setupWizard",
-        "title": "WorkspaceMCP: Connect an AI Client (Setup Wizard)",
+        "command": "ideconnect.setupWizard",
+        "title": "IDEConnect: Connect an AI Client (Setup Wizard)",
         "icon": "$(plug)"
       },
       {
-        "command": "workspacemcp.activity.pause",
-        "title": "WorkspaceMCP: Pause Live Activity",
+        "command": "ideconnect.activity.pause",
+        "title": "IDEConnect: Pause Live Activity",
         "icon": "$(debug-pause)"
       },
       {
-        "command": "workspacemcp.activity.resume",
-        "title": "WorkspaceMCP: Resume Live Activity",
+        "command": "ideconnect.activity.resume",
+        "title": "IDEConnect: Resume Live Activity",
         "icon": "$(debug-continue)"
       },
       {
-        "command": "workspacemcp.activity.clear",
-        "title": "WorkspaceMCP: Clear Live Activity",
+        "command": "ideconnect.activity.clear",
+        "title": "IDEConnect: Clear Live Activity",
         "icon": "$(clear-all)"
       },
       {
-        "command": "workspacemcp.showUsage",
-        "title": "WorkspaceMCP: Show Usage Meter",
+        "command": "ideconnect.showUsage",
+        "title": "IDEConnect: Show Usage Meter",
         "icon": "$(pulse)"
       },
       {
-        "command": "workspacemcp.reviewChanges",
-        "title": "WorkspaceMCP: Review AI Changes",
+        "command": "ideconnect.reviewChanges",
+        "title": "IDEConnect: Review AI Changes",
         "icon": "$(checklist)"
       },
       {
-        "command": "workspacemcp.history.toggleScope",
+        "command": "ideconnect.history.toggleScope",
         "title": "Toggle All Files / Active File",
         "icon": "$(list-tree)"
       },
       {
-        "command": "workspacemcp.history.diffWithPrevious",
+        "command": "ideconnect.history.diffWithPrevious",
         "title": "Diff with Previous",
         "icon": "$(diff)"
       },
       {
-        "command": "workspacemcp.history.diffWithWorkingCopy",
+        "command": "ideconnect.history.diffWithWorkingCopy",
         "title": "Diff with Working Copy",
         "icon": "$(open-preview)"
       },
       {
-        "command": "workspacemcp.history.restoreVersion",
+        "command": "ideconnect.history.restoreVersion",
         "title": "Restore This Version",
         "icon": "$(discard)"
       },
       {
-        "command": "workspacemcp.history.revertHunk",
+        "command": "ideconnect.history.revertHunk",
         "title": "Revert This Hunk",
         "icon": "$(discard)"
       },
       {
-        "command": "workspacemcp.history.redoRevision",
+        "command": "ideconnect.history.redoRevision",
         "title": "Redo Reverted Change",
         "icon": "$(redo)"
       },
       {
-        "command": "workspacemcp.history.copyPatch",
+        "command": "ideconnect.history.copyPatch",
         "title": "Copy Patch",
         "icon": "$(copy)"
       },
       {
-        "command": "workspacemcp.setAgentApiKey",
-        "title": "WorkspaceMCP: Set Agent API Key"
+        "command": "ideconnect.setAgentApiKey",
+        "title": "IDEConnect: Set Agent API Key"
       },
       {
-        "command": "workspacemcp.toggleProjectExposure",
-        "title": "WorkspaceMCP: Toggle Project Exposure"
+        "command": "ideconnect.toggleProjectExposure",
+        "title": "IDEConnect: Toggle Project Exposure"
       },
       {
-        "command": "workspacemcp.openWorktree",
-        "title": "WorkspaceMCP: Open Git Worktree as Project"
+        "command": "ideconnect.openWorktree",
+        "title": "IDEConnect: Open Git Worktree as Project"
       },
       {
-        "command": "workspacemcp.copySetupPrompt",
-        "title": "WorkspaceMCP: Copy AI Setup Prompt"
+        "command": "ideconnect.copySetupPrompt",
+        "title": "IDEConnect: Copy AI Setup Prompt"
       }
     ],
     "colors": [
       {
-        "id": "workspacemcp.aiEditedLine",
-        "description": "Gutter and overview ruler indicator for lines edited by AI via WorkspaceMCP",
+        "id": "ideconnect.aiEditedLine",
+        "description": "Gutter and overview ruler indicator for lines edited by AI via IDEConnect",
         "defaults": {
           "dark": "#3b82f6",
           "light": "#2563eb",
@@ -351,125 +351,125 @@
     "menus": {
       "editor/title": [
         {
-          "command": "workspacemcp.history.showForFile",
-          "when": "workspacemcp.activeFileHasHistory",
+          "command": "ideconnect.history.showForFile",
+          "when": "ideconnect.activeFileHasHistory",
           "group": "navigation"
         }
       ],
       "terminal/context": [
         {
-          "command": "workspacemcp.sendTerminalToChat",
-          "group": "9_workspacemcp"
+          "command": "ideconnect.sendTerminalToChat",
+          "group": "9_ideconnect"
         }
       ],
       "explorer/context": [
         {
-          "command": "workspacemcp.history.showForFile",
+          "command": "ideconnect.history.showForFile",
           "group": "navigation"
         }
       ],
       "editor/context": [
         {
-          "command": "workspacemcp.history.showForFile",
+          "command": "ideconnect.history.showForFile",
           "group": "navigation"
         }
       ],
       "view/title": [
         {
-          "command": "workspacemcp.sendProblemsToChat",
+          "command": "ideconnect.sendProblemsToChat",
           "when": "view == workbench.panel.markers.view",
           "group": "navigation@9"
         },
         {
-          "command": "workspacemcp.openInEditor",
-          "when": "view == workspacemcp.sidebar",
+          "command": "ideconnect.openInEditor",
+          "when": "view == ideconnect.sidebar",
           "group": "navigation"
         },
         {
-          "command": "workspacemcp.activity.pause",
-          "when": "view == workspacemcp.activityFeed && !workspacemcp.activityPaused",
+          "command": "ideconnect.activity.pause",
+          "when": "view == ideconnect.activityFeed && !ideconnect.activityPaused",
           "group": "navigation@1"
         },
         {
-          "command": "workspacemcp.activity.resume",
-          "when": "view == workspacemcp.activityFeed && workspacemcp.activityPaused",
+          "command": "ideconnect.activity.resume",
+          "when": "view == ideconnect.activityFeed && ideconnect.activityPaused",
           "group": "navigation@1"
         },
         {
-          "command": "workspacemcp.activity.clear",
-          "when": "view == workspacemcp.activityFeed",
+          "command": "ideconnect.activity.clear",
+          "when": "view == ideconnect.activityFeed",
           "group": "navigation@2"
         },
         {
-          "command": "workspacemcp.reviewChanges",
-          "when": "view == workspacemcp.fileHistory",
+          "command": "ideconnect.reviewChanges",
+          "when": "view == ideconnect.fileHistory",
           "group": "navigation@1"
         },
         {
-          "command": "workspacemcp.history.toggleScope",
-          "when": "view == workspacemcp.fileHistory",
+          "command": "ideconnect.history.toggleScope",
+          "when": "view == ideconnect.fileHistory",
           "group": "navigation@2"
         }
       ],
       "view/item/context": [
         {
-          "command": "workspacemcp.history.diffWithPrevious",
-          "when": "view == workspacemcp.fileHistory && (viewItem == historyRevision || viewItem == historyRevertRevision)",
+          "command": "ideconnect.history.diffWithPrevious",
+          "when": "view == ideconnect.fileHistory && (viewItem == historyRevision || viewItem == historyRevertRevision)",
           "group": "inline@1"
         },
         {
-          "command": "workspacemcp.history.diffWithWorkingCopy",
-          "when": "view == workspacemcp.fileHistory && (viewItem == historyRevision || viewItem == historyRevertRevision)",
+          "command": "ideconnect.history.diffWithWorkingCopy",
+          "when": "view == ideconnect.fileHistory && (viewItem == historyRevision || viewItem == historyRevertRevision)",
           "group": "inline@2"
         },
         {
-          "command": "workspacemcp.history.redoRevision",
-          "when": "view == workspacemcp.fileHistory && viewItem == historyRevertRevision",
+          "command": "ideconnect.history.redoRevision",
+          "when": "view == ideconnect.fileHistory && viewItem == historyRevertRevision",
           "group": "inline@3"
         },
         {
-          "command": "workspacemcp.history.restoreVersion",
-          "when": "view == workspacemcp.fileHistory && (viewItem == historyRevision || viewItem == historyRevertRevision)",
+          "command": "ideconnect.history.restoreVersion",
+          "when": "view == ideconnect.fileHistory && (viewItem == historyRevision || viewItem == historyRevertRevision)",
           "group": "1_actions"
         },
         {
-          "command": "workspacemcp.history.copyPatch",
-          "when": "view == workspacemcp.fileHistory && (viewItem == historyRevision || viewItem == historyRevertRevision)",
+          "command": "ideconnect.history.copyPatch",
+          "when": "view == ideconnect.fileHistory && (viewItem == historyRevision || viewItem == historyRevertRevision)",
           "group": "1_actions"
         },
         {
-          "command": "workspacemcp.history.revertHunk",
-          "when": "view == workspacemcp.fileHistory && viewItem == historyHunk",
+          "command": "ideconnect.history.revertHunk",
+          "when": "view == ideconnect.fileHistory && viewItem == historyHunk",
           "group": "inline@1"
         },
         {
-          "command": "workspacemcp.history.diffWithWorkingCopy",
-          "when": "view == workspacemcp.fileHistory && viewItem == historyHunk",
+          "command": "ideconnect.history.diffWithWorkingCopy",
+          "when": "view == ideconnect.fileHistory && viewItem == historyHunk",
           "group": "inline@2"
         }
       ]
     },
     "configuration": {
-      "title": "WorkspaceMCP",
+      "title": "IDEConnect",
       "properties": {
-        "workspacemcp.usage.contextTokenBudget": {
+        "ideconnect.usage.contextTokenBudget": {
           "type": "number",
           "default": 0,
           "minimum": 0,
-          "description": "Approximate tool-output tokens per chat session before WorkspaceMCP warns you to hand off to a fresh chat (0 = no warning). Free chat tiers have short context; 60000 is a reasonable start."
+          "description": "Approximate tool-output tokens per chat session before IDEConnect warns you to hand off to a fresh chat (0 = no warning). Free chat tiers have short context; 60000 is a reasonable start."
         },
-        "workspacemcp.usage.dailyCallBudget": {
+        "ideconnect.usage.dailyCallBudget": {
           "type": "number",
           "default": 0,
           "minimum": 0,
           "description": "Warn when one client makes more than this many tool calls in a day (0 = no warning)."
         },
-        "workspacemcp.autoStart": {
+        "ideconnect.autoStart": {
           "type": "boolean",
           "default": false,
           "description": "Deprecated: connections always start manually from Continue or Start in the sidebar. This setting is ignored."
         },
-        "workspacemcp.mcp.port": {
+        "ideconnect.mcp.port": {
           "type": "number",
           "default": 0,
           "minimum": 0,
@@ -477,13 +477,13 @@
           "description": "Local MCP HTTP port (0 = pick a free port).",
           "scope": "machine"
         },
-        "workspacemcp.mcp.requireAuth": {
+        "ideconnect.mcp.requireAuth": {
           "type": "boolean",
           "default": true,
-          "description": "Require workspacemcp MCP token on every /mcp request. Set false only if your MCP client cannot send headers or URL tokens (less secure on ngrok).",
+          "description": "Require ideconnect MCP token on every /mcp request. Set false only if your MCP client cannot send headers or URL tokens (less secure on ngrok).",
           "scope": "machine"
         },
-        "workspacemcp.mcp.allowedOrigins": {
+        "ideconnect.mcp.allowedOrigins": {
           "type": "array",
           "items": {
             "type": "string"
@@ -492,26 +492,26 @@
           "scope": "machine",
           "description": "Additional browser Origin hostnames or URLs allowed to call the MCP HTTP server."
         },
-        "workspacemcp.mcp.allowPrimaryTokenInUrl": {
+        "ideconnect.mcp.allowPrimaryTokenInUrl": {
           "type": "boolean",
           "default": true,
           "scope": "machine",
-          "description": "Allow the primary token in URL query parameters for backward compatibility. Disable after migrating connectors to per-client URLs or OAuth. Has no effect while workspacemcp.hub.enabled is on (the default): the Hub still accepts it."
+          "description": "Allow the primary token in URL query parameters for backward compatibility. Disable after migrating connectors to per-client URLs or OAuth. Has no effect while ideconnect.hub.enabled is on (the default): the Hub still accepts it."
         },
-        "workspacemcp.turboMode": {
+        "ideconnect.turboMode": {
           "type": "boolean",
           "default": false,
           "description": "Deprecated. Same as Turbo on.",
           "scope": "machine"
         },
-        "workspacemcp.turbo.autoOffMinutes": {
+        "ideconnect.turbo.autoOffMinutes": {
           "type": "number",
           "default": 0,
           "minimum": 0,
           "description": "Turn Turbo Mode off automatically after this many minutes (0 = never). The timer starts when Turbo is on.",
           "scope": "machine"
         },
-        "workspacemcp.autonomy": {
+        "ideconnect.autonomy": {
           "type": "string",
           "enum": [
             "ask",
@@ -523,13 +523,13 @@
           "description": "Approval autonomy level: 'workspace-auto' (default) applies file edits and asks before commands, deletes and sensitive or config files; 'ask' asks for every change; 'unrestricted' (Turbo) never asks; 'full' is an older name that behaves like 'unrestricted'. Tools you block in Configure Permissions, your sensitive-file deny rules and hard-blocked shell patterns always apply.",
           "scope": "machine"
         },
-        "workspacemcp.ngrok.enabled": {
+        "ideconnect.ngrok.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Expose WorkspaceMCP through a public HTTPS tunnel (ngrok first, Cloudflare quick tunnel as fallback) so web chats like Claude, ChatGPT and Gemini can reach it. If no tunnel can start, WorkspaceMCP falls back to localhost. Turn off for localhost-only use.",
+          "description": "Expose IDEConnect through a public HTTPS tunnel (ngrok first, Cloudflare quick tunnel as fallback) so web chats like Claude, ChatGPT and Gemini can reach it. If no tunnel can start, IDEConnect falls back to localhost. Turn off for localhost-only use.",
           "scope": "machine"
         },
-        "workspacemcp.public.provider": {
+        "ideconnect.public.provider": {
           "type": "string",
           "enum": [
             "ngrok",
@@ -539,100 +539,100 @@
           "description": "Preferred public HTTPS tunnel provider. The other provider is used automatically if this one fails (ngrok needs an authtoken; Cloudflare quick tunnel needs cloudflared).",
           "scope": "machine"
         },
-        "workspacemcp.cloudflared.path": {
+        "ideconnect.cloudflared.path": {
           "type": "string",
           "default": "",
           "description": "Optional path to the cloudflared executable. Leave empty to use cloudflared from PATH (required for Cloudflare quick tunnels).",
           "scope": "machine"
         },
-        "workspacemcp.ngrok.authtoken": {
+        "ideconnect.ngrok.authtoken": {
           "type": "string",
           "default": "",
           "description": "ngrok authtoken. Also reads NGROK_AUTHTOKEN or a .env file next to the installed extension (see README).",
           "scope": "machine"
         },
-        "workspacemcp.ngrok.domain": {
+        "ideconnect.ngrok.domain": {
           "type": "string",
           "default": "",
-          "description": "Optional reserved ngrok domain (static URL), e.g. my-app.ngrok-free.app. Also reads NGROK_DOMAIN from .vscode/.env. Fails with an error if unavailable unless workspacemcp.ngrok.allowEphemeralFallback is enabled.",
+          "description": "Optional reserved ngrok domain (static URL), e.g. my-app.ngrok-free.app. Also reads NGROK_DOMAIN from .vscode/.env. Fails with an error if unavailable unless ideconnect.ngrok.allowEphemeralFallback is enabled.",
           "scope": "machine"
         },
-        "workspacemcp.ngrok.allowEphemeralFallback": {
+        "ideconnect.ngrok.allowEphemeralFallback": {
           "type": "boolean",
           "default": false,
           "description": "Allow falling back to a random ephemeral ngrok URL if the configured static domain fails to bind. Disabled by default so connectors do not silently break.",
           "scope": "machine"
         },
-        "workspacemcp.hub.enabled": {
+        "ideconnect.hub.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Run a shared detached WorkspaceMCP Hub so multiple VS Code/Antigravity windows can share one static URL via /p/<project-slug>/mcp.",
+          "description": "Run a shared detached IDEConnect Hub so multiple VS Code/Antigravity windows can share one static URL via /p/<project-slug>/mcp.",
           "scope": "machine"
         },
-        "workspacemcp.hub.port": {
+        "ideconnect.hub.port": {
           "type": "number",
           "default": 39393,
-          "description": "Loopback port for the shared WorkspaceMCP Hub (falls back to an ephemeral loopback port if busy unless a static port is needed).",
+          "description": "Loopback port for the shared IDEConnect Hub (falls back to an ephemeral loopback port if busy unless a static port is needed).",
           "scope": "machine"
         },
-        "workspacemcp.hub.projectSlug": {
+        "ideconnect.hub.projectSlug": {
           "type": "string",
           "default": "",
           "description": "Optional override for this workspace's permanent URL slug (/p/<slug>/mcp). Defaults to <folder-name>-<path-hash>."
         },
-        "workspacemcp.hub.routeRootToFocusedWindow": {
+        "ideconnect.hub.routeRootToFocusedWindow": {
           "type": "boolean",
           "default": false,
           "description": "Opt-in: route bare /mcp on the shared hub to the most recently focused window. Off by default to prevent accidental cross-project edits.",
           "scope": "machine"
         },
-        "workspacemcp.projects.echoHeader": {
+        "ideconnect.projects.echoHeader": {
           "type": "boolean",
           "default": true,
           "description": "Prepend a [project: <name>] text block to every MCP tool response."
         },
-        "workspacemcp.maxReadFileSize": {
+        "ideconnect.maxReadFileSize": {
           "type": "number",
           "default": 5242880,
           "description": "Maximum file size (bytes) for read_file."
         },
-        "workspacemcp.maxWriteFileSize": {
+        "ideconnect.maxWriteFileSize": {
           "type": "number",
           "default": 5242880,
           "description": "Maximum content size (bytes) for write_file and create_file."
         },
-        "workspacemcp.maxSearchFileSize": {
+        "ideconnect.maxSearchFileSize": {
           "type": "number",
           "default": 2097152,
           "description": "Maximum file size (bytes) searched by search_file."
         },
-        "workspacemcp.auditLogEnabled": {
+        "ideconnect.auditLogEnabled": {
           "type": "boolean",
           "default": true,
           "description": "Record local audit metadata for MCP operations (no file contents or secrets).",
           "scope": "machine"
         },
-        "workspacemcp.contextEnabled": {
+        "ideconnect.contextEnabled": {
           "type": "boolean",
           "default": true,
           "description": "Enable agent-independent shared project context tools."
         },
-        "workspacemcp.searchRespectGitignore": {
+        "ideconnect.searchRespectGitignore": {
           "type": "boolean",
           "default": true,
           "description": "When true, search_file will respect .gitignore patterns."
         },
-        "workspacemcp.execution.defaultCommandTimeoutMs": {
+        "ideconnect.execution.defaultCommandTimeoutMs": {
           "type": "number",
           "default": 120000,
           "description": "Default timeout (ms) for run_command."
         },
-        "workspacemcp.execution.maxStdoutBytes": {
+        "ideconnect.execution.maxStdoutBytes": {
           "type": "number",
           "default": 524288,
           "description": "Maximum stdout bytes returned from command execution."
         },
-        "workspacemcp.execution.defaultShell": {
+        "ideconnect.execution.defaultShell": {
           "type": "string",
           "enum": [
             "auto",
@@ -642,25 +642,25 @@
           "default": "auto",
           "description": "Default shell used on Windows ('auto' prefers Git Bash, then PowerShell, then cmd)."
         },
-        "workspacemcp.approvalTimeoutMs": {
+        "ideconnect.approvalTimeoutMs": {
           "type": "number",
           "default": 45000,
           "description": "Timeout (ms) before an unanswered approval modal auto-denies (0 disables timeout).",
           "scope": "machine"
         },
-        "workspacemcp.approvals.maxPending": {
+        "ideconnect.approvals.maxPending": {
           "type": "number",
           "default": 10,
           "scope": "machine",
           "description": "Maximum number of queued approval requests before new mutating calls are rejected."
         },
-        "workspacemcp.approvals.denyCooldownMs": {
+        "ideconnect.approvals.denyCooldownMs": {
           "type": "number",
           "default": 30000,
           "scope": "machine",
           "description": "Cooldown (ms) before an identical denied request can prompt again."
         },
-        "workspacemcp.http.allowedPorts": {
+        "ideconnect.http.allowedPorts": {
           "type": "array",
           "items": {
             "type": [
@@ -677,7 +677,7 @@
           "scope": "machine",
           "description": "Localhost ports or ranges (for example 3000 or 3000-3999) allowed for local HTTP tools without an extra port prompt."
         },
-        "workspacemcp.execution.syncBudgetMs": {
+        "ideconnect.execution.syncBudgetMs": {
           "type": "number",
           "default": 25000,
           "minimum": 5000,
@@ -685,23 +685,23 @@
           "scope": "machine",
           "description": "Maximum milliseconds run_command, run_tests, and run_checks wait synchronously before returning a background job_id."
         },
-        "workspacemcp.nonBlockingApprovals": {
+        "ideconnect.nonBlockingApprovals": {
           "type": "boolean",
           "default": true,
           "description": "Use non-modal approval prompts for normal file edits so you can scroll and inspect the diff editor before deciding."
         },
-        "workspacemcp.showDiffOnPrompt": {
+        "ideconnect.showDiffOnPrompt": {
           "type": "boolean",
           "default": true,
           "description": "Open a VS Code diff preview tab when prompting for write approval."
         },
-        "workspacemcp.edit.requireRead": {
+        "ideconnect.edit.requireRead": {
           "type": "boolean",
           "default": true,
           "description": "Require edit_file, write_file, and apply_patch updates to read the file in the current session first.",
           "scope": "machine"
         },
-        "workspacemcp.sensitive.askPatterns": {
+        "ideconnect.sensitive.askPatterns": {
           "type": "array",
           "items": {
             "type": "string"
@@ -710,16 +710,16 @@
           "scope": "machine",
           "description": "Additional glob patterns for files that always require approval before reading or changing."
         },
-        "workspacemcp.sensitive.denyPatterns": {
+        "ideconnect.sensitive.denyPatterns": {
           "type": "array",
           "items": {
             "type": "string"
           },
           "default": [],
           "scope": "machine",
-          "description": "Files WorkspaceMCP will never show or change, for any AI client. Glob patterns, for example **/customer-data/**."
+          "description": "Files IDEConnect will never show or change, for any AI client. Glob patterns, for example **/customer-data/**."
         },
-        "workspacemcp.toolProfile": {
+        "ideconnect.toolProfile": {
           "type": "string",
           "enum": [
             "full",
@@ -729,7 +729,7 @@
           "default": "core",
           "description": "MCP tool surface profile exposed to AI clients ('lite' ~13 tools for lowest token usage, 'core' ~34 tools, 'full' all tools). When unset, Gemini, Grok and Kimi clients get 'lite' and other clients get 'core'."
         },
-        "workspacemcp.mcp.sessionMode": {
+        "ideconnect.mcp.sessionMode": {
           "type": "string",
           "enum": [
             "stateless",
@@ -738,43 +738,43 @@
           "default": "stateless",
           "description": "MCP HTTP session mode ('stateless' avoids session-not-found errors after tunnel/IDE restarts)."
         },
-        "workspacemcp.clients.geminiTrust": {
+        "ideconnect.clients.geminiTrust": {
           "type": "boolean",
           "default": false,
           "description": "Emit trust: true in generated Gemini CLI MCP configs to skip Gemini CLI's own duplicate tool prompts.",
           "scope": "machine"
         },
-        "workspacemcp.history.enabled": {
+        "ideconnect.history.enabled": {
           "type": "boolean",
           "default": true,
           "description": "Record per-file AI edit history revisions and gutter indicators."
         },
-        "workspacemcp.history.maxRevisionsPerFile": {
+        "ideconnect.history.maxRevisionsPerFile": {
           "type": "number",
           "default": 50,
           "description": "Maximum AI edit history revisions retained per file."
         },
-        "workspacemcp.history.maxStorageMB": {
+        "ideconnect.history.maxStorageMB": {
           "type": "number",
           "default": 150,
           "description": "Maximum compressed blob storage (MB) for per-file AI edit history."
         },
-        "workspacemcp.history.codeLens": {
+        "ideconnect.history.codeLens": {
           "type": "boolean",
           "default": true,
           "description": "Show inline CodeLens actions above AI-edited hunks."
         },
-        "workspacemcp.history.gutter": {
+        "ideconnect.history.gutter": {
           "type": "boolean",
           "default": true,
           "description": "Show gutter and overview ruler decorations on AI-edited lines."
         },
-        "workspacemcp.history.trackUserSaves": {
+        "ideconnect.history.trackUserSaves": {
           "type": "boolean",
           "default": true,
           "description": "Record user save revisions for files that have AI edit history."
         },
-        "workspacemcp.agent.provider": {
+        "ideconnect.agent.provider": {
           "type": "string",
           "enum": [
             "gemini",
@@ -785,22 +785,22 @@
           "default": "gemini",
           "description": "Built-in agent LLM provider."
         },
-        "workspacemcp.agent.model": {
+        "ideconnect.agent.model": {
           "type": "string",
           "default": "",
           "description": "Optional model override for the built-in agent."
         },
-        "workspacemcp.agent.baseUrl": {
+        "ideconnect.agent.baseUrl": {
           "type": "string",
           "default": "",
           "description": "Optional base URL for OpenAI-compatible or custom endpoints."
         },
-        "workspacemcp.agent.maxIterations": {
+        "ideconnect.agent.maxIterations": {
           "type": "number",
           "default": 40,
           "description": "Maximum tool-calling iterations per built-in agent run."
         },
-        "workspacemcp.agent.contextWindow": {
+        "ideconnect.agent.contextWindow": {
           "type": "number",
           "default": 128000,
           "description": "Configured model context window (tokens) used for compaction."

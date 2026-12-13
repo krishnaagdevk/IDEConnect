@@ -33,7 +33,7 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
       } else if (msg.type === "restoreCheckpoint") {
         void this.handleRestoreCheckpoint();
       } else if (msg.type === "setKey") {
-        void vscode.commands.executeCommand("workspacemcp.setAgentApiKey");
+        void vscode.commands.executeCommand("ideconnect.setAgentApiKey");
       }
     });
     this.postState();
@@ -82,7 +82,7 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
 
     let bridge: McpToolBridge | undefined;
     try {
-      const cfg = vscode.workspace.getConfiguration("workspacemcp");
+      const cfg = vscode.workspace.getConfiguration("ideconnect");
       const providerId = cfg.get<AgentProviderId>("agent.provider", "gemini");
       const model = cfg.get<string>("agent.model", "");
       const baseUrl = cfg.get<string>("agent.baseUrl", "");
@@ -109,7 +109,7 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
       const apiKey = (await this.context.secrets.get(AGENT_SECRET_KEYS[providerId])) ?? "";
       if (!apiKey && providerId !== "openai-compatible") {
         this.controller.failRun(
-          `No API key set for ${providerId}. Run "WorkspaceMCP: Set Agent API Key".`,
+          `No API key set for ${providerId}. Run "IDEConnect: Set Agent API Key".`,
         );
         this.postState();
         return;
@@ -125,7 +125,7 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
 
       const permissions = new PermissionManager(
         this.log,
-        () => "WorkspaceMCP Agent",
+        () => "IDEConnect Agent",
         this.services.toolPermissions,
         this.services.sessionApprovals,
       );
@@ -219,7 +219,7 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
   <div id="errorBox" class="err" style="display:none;"></div>
   <div id="messages" class="messages"></div>
   <div class="composer">
-    <textarea id="input" rows="2" aria-label="Message to the agent" placeholder="Ask WorkspaceMCP Agent..."></textarea>
+    <textarea id="input" rows="2" aria-label="Message to the agent" placeholder="Ask IDEConnect Agent..."></textarea>
     <button id="sendBtn">Send</button>
   </div>
   <script nonce="${nonce}">

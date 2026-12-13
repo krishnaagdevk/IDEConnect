@@ -30,7 +30,7 @@ export function formatFriendlyError(
   if (lower.includes("cloudflared") || lower.includes("trycloudflare")) {
     return {
       type: "cloudflare",
-      message: "WorkspaceMCP couldn't establish the Cloudflare quick tunnel.",
+      message: "IDEConnect couldn't establish the Cloudflare quick tunnel.",
     };
   }
   if (
@@ -41,21 +41,21 @@ export function formatFriendlyError(
   ) {
     const linuxHint =
       lower.includes("linux") || lower.includes("header") || lower.includes("forward")
-        ? " On Linux, try updating WorkspaceMCP or switch to Cloudflare quick tunnel in settings."
+        ? " On Linux, try updating IDEConnect or switch to Cloudflare quick tunnel in settings."
         : "";
     return {
       type: "ngrok",
-      message: `WorkspaceMCP couldn't establish the ngrok connection.${linuxHint}`,
+      message: `IDEConnect couldn't establish the ngrok connection.${linuxHint}`,
     };
   }
   if (lower.includes("tunnel") && lower.includes("failed")) {
     return {
       type: "generic",
-      message: "WorkspaceMCP couldn't establish the public HTTPS tunnel.",
+      message: "IDEConnect couldn't establish the public HTTPS tunnel.",
     };
   }
   return {
     type: "generic",
-    message: "WorkspaceMCP couldn't start the MCP server.",
+    message: "IDEConnect couldn't start the MCP server.",
   };
 }

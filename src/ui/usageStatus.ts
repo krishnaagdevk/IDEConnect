@@ -6,7 +6,7 @@ function fmtTokens(n: number): string {
 }
 
 function budgets(): { context: number; calls: number } {
-  const cfg = vscode.workspace.getConfiguration("workspacemcp");
+  const cfg = vscode.workspace.getConfiguration("ideconnect");
   return {
     context: cfg.get<number>("usage.contextTokenBudget", 0),
     calls: cfg.get<number>("usage.dailyCallBudget", 0),
@@ -21,7 +21,7 @@ export class UsageStatus implements vscode.Disposable {
 
   constructor(private readonly meter: UsageMeter) {
     this.item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 97);
-    this.item.command = "workspacemcp.showUsage";
+    this.item.command = "ideconnect.showUsage";
     this.sub = meter.onDidChange(() => this.render());
     this.render();
   }
@@ -53,7 +53,7 @@ export class UsageStatus implements vscode.Disposable {
             worst === "over" ? "statusBarItem.errorBackground" : "statusBarItem.warningBackground",
           );
     const md = new vscode.MarkdownString(undefined, true);
-    md.appendMarkdown("**WorkspaceMCP usage today**\n\n");
+    md.appendMarkdown("**IDEConnect usage today**\n\n");
     for (const r of rows) {
       md.appendMarkdown(
         `- ${r.client}: ${r.callsToday} calls, ~${fmtTokens(r.tokensToday)} tok (this chat: ${r.sessionCalls} calls, ~${fmtTokens(r.sessionTokens)} tok)\n`,
@@ -77,7 +77,7 @@ export class UsageStatus implements vscode.Disposable {
           )
           .then((choice) => {
             if (choice) {
-              void vscode.commands.executeCommand("workspacemcp.copyHandoffPrompt");
+              void vscode.commands.executeCommand("ideconnect.copyHandoffPrompt");
             }
           });
       }
@@ -116,11 +116,11 @@ export class UsageStatus implements vscode.Disposable {
         { label: resetLabel, description: "", detail: "Clear all counters" },
       ],
       {
-        title: "WorkspaceMCP usage (estimates of tool output sent to each client)",
+        title: "IDEConnect usage (estimates of tool output sent to each client)",
         placeHolder:
           b.context > 0 || b.calls > 0
-            ? "Budgets from workspacemcp.usage.*"
-            : "Set workspacemcp.usage.contextTokenBudget to get warnings",
+            ? "Budgets from ideconnect.usage.*"
+            : "Set ideconnect.usage.contextTokenBudget to get warnings",
       },
     );
     if (picked?.label === resetLabel) {

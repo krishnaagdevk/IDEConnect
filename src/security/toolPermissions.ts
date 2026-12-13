@@ -5,7 +5,7 @@ export { MCP_TOOL_DEFINITIONS, type McpToolDefinition };
 
 export type ToolPermissionLevel = "always_allow" | "needs_approval" | "blocked";
 
-const STORAGE_KEY = "workspacemcp.toolPermissions.v1";
+const STORAGE_KEY = "ideconnect.toolPermissions.v1";
 const DEFAULT_LEVEL: ToolPermissionLevel = "needs_approval";
 
 export class ToolPermissionStore {

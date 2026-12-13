@@ -27,14 +27,14 @@ describe("formatFriendlyError", () => {
     const err = formatFriendlyError("Failed to start ngrok tunnel: ERR_NGROK_108");
     assert.ok(err);
     assert.equal(err.type, "ngrok");
-    assert.equal(err.message, "WorkspaceMCP couldn't establish the ngrok connection.");
+    assert.equal(err.message, "IDEConnect couldn't establish the ngrok connection.");
   });
 
   test("formats authtoken ngrok failure cleanly", () => {
     const err = formatFriendlyError("Invalid authtoken provided");
     assert.ok(err);
     assert.equal(err.type, "ngrok");
-    assert.equal(err.message, "WorkspaceMCP couldn't establish the ngrok connection.");
+    assert.equal(err.message, "IDEConnect couldn't establish the ngrok connection.");
   });
 
   test("formats generic MCP startup failure cleanly without stack trace", () => {
@@ -43,6 +43,6 @@ describe("formatFriendlyError", () => {
     );
     assert.ok(err);
     assert.equal(err.type, "generic");
-    assert.equal(err.message, "WorkspaceMCP couldn't start the MCP server.");
+    assert.equal(err.message, "IDEConnect couldn't start the MCP server.");
   });
 });

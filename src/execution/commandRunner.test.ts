@@ -8,8 +8,7 @@ import * as os from "node:os";
 
 describe("runShellCommand", () => {
   it("runs a successful command", async () => {
-    const cmd =
-      process.platform === "win32" ? "echo hello-workspacemcp" : "echo hello-workspacemcp";
+    const cmd = process.platform === "win32" ? "echo hello-ideconnect" : "echo hello-ideconnect";
     const result = await runShellCommand({
       command: cmd,
       cwd: os.tmpdir(),
@@ -17,7 +16,7 @@ describe("runShellCommand", () => {
       limits: EXECUTION_LIMIT_DEFAULTS,
     });
     assert.equal(result.timedOut, false);
-    assert.ok(result.stdout.includes("hello-workspacemcp"));
+    assert.ok(result.stdout.includes("hello-ideconnect"));
     assert.equal(result.success, true);
   });
 
@@ -35,7 +34,7 @@ describe("runShellCommand", () => {
 
   it("fails for nonexistent command", async () => {
     const result = await runShellCommand({
-      command: "workspacemcp_nonexistent_cmd_xyz",
+      command: "ideconnect_nonexistent_cmd_xyz",
       cwd: path.resolve(os.tmpdir()),
       timeoutMs: 5000,
       limits: EXECUTION_LIMIT_DEFAULTS,

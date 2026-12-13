@@ -15,6 +15,6 @@ for (const pkg of excluded) {
   const dir = path.join(root, "node_modules", pkg);
   if (existsSync(dir)) {
     rmSync(dir, { recursive: true, force: true });
-    console.log(`[WorkspaceMCP] Removed ${pkg} (not bundled in VSIX)`);
+    console.log(`[IDEConnect] Removed ${pkg} (not bundled in VSIX)`);
   }
 }

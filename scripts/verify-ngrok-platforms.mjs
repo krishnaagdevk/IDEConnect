@@ -18,17 +18,17 @@ for (const pkg of manifest.packages) {
 const ngrokIndex = path.join(root, "node_modules", "@ngrok", "ngrok", "index.js");
 if (existsSync(ngrokIndex)) {
   const src = readFileSync(ngrokIndex, "utf8");
-  if (!src.includes("WorkspaceMCP: guard process.report.header")) {
-    console.warn("[WorkspaceMCP] Warning: @ngrok/ngrok loader patch not applied.");
+  if (!src.includes("IDEConnect: guard process.report.header")) {
+    console.warn("[IDEConnect] Warning: @ngrok/ngrok loader patch not applied.");
   }
 }
 
 if (missing.length) {
-  console.error("[WorkspaceMCP] Missing ngrok platform packages (run npm run ngrok:platforms):");
+  console.error("[IDEConnect] Missing ngrok platform packages (run npm run ngrok:platforms):");
   for (const m of missing) {
     console.error(`  - ${m}`);
   }
   process.exit(1);
 }
 
-console.log(`[WorkspaceMCP] Verified ${manifest.packages.length} ngrok platform packages.`);
+console.log(`[IDEConnect] Verified ${manifest.packages.length} ngrok platform packages.`);

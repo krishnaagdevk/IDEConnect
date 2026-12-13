@@ -40,13 +40,13 @@ describe("kimiPlugin", () => {
   it("embeds access_token in manifest URL when authMode is token", () => {
     const manifest = buildKimiPluginManifest({ endpointUrl, token, authMode: "token" });
     const mcpServers = manifest.mcpServers as Record<string, { url: string }>;
-    assert.equal(mcpServers.workspacemcp.url, `${endpointUrl}?access_token=${token}`);
+    assert.equal(mcpServers.ideconnect.url, `${endpointUrl}?access_token=${token}`);
   });
 
   it("uses bare endpoint URL when authMode is oauth", () => {
     const manifest = buildKimiPluginManifest({ endpointUrl, token, authMode: "oauth" });
     const mcpServers = manifest.mcpServers as Record<string, { url: string }>;
-    assert.equal(mcpServers.workspacemcp.url, endpointUrl);
+    assert.equal(mcpServers.ideconnect.url, endpointUrl);
   });
 
   it("packs all required plugin files into a valid .kplugin zip archive", () => {
@@ -58,17 +58,14 @@ describe("kimiPlugin", () => {
     assert.deepEqual(Object.keys(extracted).sort(), Object.keys(files).sort());
 
     const parsedManifest = JSON.parse(extracted["kimi.plugin.json"]);
-    assert.equal(parsedManifest.name, "vscode-workspacemcp");
+    assert.equal(parsedManifest.name, "vscode-ideconnect");
     assert.equal(parsedManifest.interface.defaultLocale, "en-US");
-    assert.equal(
-      parsedManifest.mcpServers.workspacemcp.url,
-      `${endpointUrl}?access_token=${token}`,
-    );
+    assert.equal(parsedManifest.mcpServers.ideconnect.url, `${endpointUrl}?access_token=${token}`);
 
     const parsedLocale = JSON.parse(extracted["locales/zh-CN.json"]);
     assert.ok(parsedLocale.displayName);
     assert.ok(
-      extracted["skills/workspacemcp-workspace/SKILL.md"].includes("name: workspacemcp-workspace"),
+      extracted["skills/ideconnect-workspace/SKILL.md"].includes("name: ideconnect-workspace"),
     );
   });
 });

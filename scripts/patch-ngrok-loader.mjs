@@ -10,15 +10,15 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const indexPath = path.join(root, "node_modules", "@ngrok", "ngrok", "index.js");
 
 if (!existsSync(indexPath)) {
-  console.warn("[WorkspaceMCP] @ngrok/ngrok not found; skip patch.");
+  console.warn("[IDEConnect] @ngrok/ngrok not found; skip patch.");
   process.exit(0);
 }
 
-const MARKER = "WorkspaceMCP: guard process.report.header";
+const MARKER = "IDEConnect: guard process.report.header";
 let source = readFileSync(indexPath, "utf8");
 
 if (source.includes(MARKER)) {
-  console.log("[WorkspaceMCP] @ngrok/ngrok loader already patched.");
+  console.log("[IDEConnect] @ngrok/ngrok loader already patched.");
   process.exit(0);
 }
 
@@ -39,11 +39,11 @@ const newBlock = `  } else {
 
 if (!source.includes(oldBlock)) {
   console.warn(
-    "[WorkspaceMCP] @ngrok/ngrok index.js format changed; patch not applied. Review upstream isMusl().",
+    "[IDEConnect] @ngrok/ngrok index.js format changed; patch not applied. Review upstream isMusl().",
   );
   process.exit(0);
 }
 
 source = source.replace(oldBlock, newBlock);
 writeFileSync(indexPath, source, "utf8");
-console.log("[WorkspaceMCP] Patched @ngrok/ngrok isMusl() for extension host compatibility.");
+console.log("[IDEConnect] Patched @ngrok/ngrok isMusl() for extension host compatibility.");

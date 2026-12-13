@@ -8,7 +8,7 @@ export interface AgentTemplate {
 }
 
 const CORE_LOOP = [
-  "Work with WorkspaceMCP in this strict loop:",
+  "Work with IDEConnect in this strict loop:",
   "1. Call `start_session` first to load project context, git state, checks, and rules.",
   "2. State a short plan before editing and save it with `update_project_context` (currentObjective, activeTask, todos); send todos_done as items finish.",
   "3. Call `create_checkpoint` before multi-file edits.",

@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 
 function normalizeFsPath(p: string): string {
   const resolved = path.resolve(p);
@@ -26,7 +26,7 @@ export async function applyContentThroughEditorIfOpen(
   }
 
   if (doc.isDirty) {
-    throw new WorkspaceMCPError(
+    throw new IDEConnectError(
       "FILE_CHANGED_DURING_APPROVAL",
       "Document has unsaved user changes in VS Code. Please save or discard them first.",
     );
@@ -34,7 +34,7 @@ export async function applyContentThroughEditorIfOpen(
 
   const docText = doc.getText();
   if (expectedContent !== undefined && docText !== expectedContent) {
-    throw new WorkspaceMCPError(
+    throw new IDEConnectError(
       "FILE_CHANGED_DURING_APPROVAL",
       "Open document changed while awaiting approval.",
     );
@@ -48,7 +48,7 @@ export async function applyContentThroughEditorIfOpen(
   edit.replace(doc.uri, fullRange, newContent);
   const applied = await vscode.workspace.applyEdit(edit);
   if (!applied) {
-    throw new WorkspaceMCPError(
+    throw new IDEConnectError(
       "OPERATION_NOT_SUPPORTED",
       "VS Code rejected the WorkspaceEdit for the open document.",
     );

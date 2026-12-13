@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 
 export type ApprovalRisk = "normal" | "high";
 
@@ -215,7 +215,7 @@ export class ApprovalQueue {
     const pausedUntil = this.pausedClients.get(meta.client);
     if (pausedUntil && pausedUntil > now && isMutating) {
       return Promise.reject(
-        new WorkspaceMCPError(
+        new IDEConnectError(
           "USER_PERMISSION_DENIED",
           `${meta.client} is paused for 2 minutes after repeated denials.`,
         ),
@@ -230,7 +230,7 @@ export class ApprovalQueue {
     const lastDeniedAt = this.recentDenials.get(dedupeKey);
     if (lastDeniedAt !== undefined && denyCooldownMs > 0 && now - lastDeniedAt < denyCooldownMs) {
       return Promise.reject(
-        new WorkspaceMCPError(
+        new IDEConnectError(
           "RECENTLY_DENIED",
           `An identical ${meta.operation} request was recently denied. Wait before retrying.`,
         ),
@@ -245,7 +245,7 @@ export class ApprovalQueue {
     const maxPending = meta.maxPending ?? 10;
     if (this.pendingCount >= maxPending) {
       return Promise.reject(
-        new WorkspaceMCPError(
+        new IDEConnectError(
           "APPROVAL_QUEUE_FULL",
           `Approval queue is full (${maxPending} pending requests).`,
         ),
@@ -292,7 +292,7 @@ export class ApprovalQueue {
         if (capRemainingMs <= 0) {
           this.emitPendingCount();
           item.reject(
-            new WorkspaceMCPError(
+            new IDEConnectError(
               "USER_PERMISSION_DENIED",
               "Approval timed out while waiting in the queue.",
             ),

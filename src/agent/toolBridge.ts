@@ -16,8 +16,8 @@ export interface AgentToolExecutor {
 }
 
 /**
- * Connects WorkspaceMCP's own `registerMcpTools` directly to an in-process MCP Client
- * over `InMemoryTransport`, running under the client label "WorkspaceMCP Agent".
+ * Connects IDEConnect's own `registerMcpTools` directly to an in-process MCP Client
+ * over `InMemoryTransport`, running under the client label "IDEConnect Agent".
  */
 export class McpToolBridge implements AgentToolExecutor {
   private readonly server: McpServer;
@@ -28,7 +28,7 @@ export class McpToolBridge implements AgentToolExecutor {
 
   constructor(ctx: Omit<ToolHandlersContext, "getClientLabel">, toolProfile: ToolProfile = "core") {
     this.server = new McpServer({
-      name: "WorkspaceMCP",
+      name: "IDEConnect",
       version: "1.0.0",
     });
 
@@ -44,16 +44,13 @@ export class McpToolBridge implements AgentToolExecutor {
 
     registerMcpTools(this.server, {
       ...ctx,
-      getClientLabel: () => "WorkspaceMCP Agent",
+      getClientLabel: () => "IDEConnect Agent",
     });
 
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     this.clientTransport = clientTransport;
     this.serverTransport = serverTransport;
-    this.client = new Client(
-      { name: "WorkspaceMCP Agent", version: "1.0.0" },
-      { capabilities: {} },
-    );
+    this.client = new Client({ name: "IDEConnect Agent", version: "1.0.0" }, { capabilities: {} });
   }
 
   async ensureConnected(): Promise<void> {

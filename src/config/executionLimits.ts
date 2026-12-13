@@ -5,7 +5,7 @@ export type { ExecutionLimits } from "./executionLimitsDefaults.js";
 export { EXECUTION_LIMIT_DEFAULTS } from "./executionLimitsDefaults.js";
 
 export function loadExecutionLimits(): ExecutionLimits {
-  const config = vscode.workspace.getConfiguration("workspacemcp");
+  const config = vscode.workspace.getConfiguration("ideconnect");
   return {
     defaultCommandTimeoutMs: config.get<number>(
       "execution.defaultCommandTimeoutMs",

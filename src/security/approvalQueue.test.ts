@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { ApprovalQueue } from "./approvalQueue.js";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 
 describe("ApprovalQueue", () => {
   it("leaves high-risk items pending when resolveAllSafePending is called", async () => {
@@ -81,7 +81,7 @@ describe("ApprovalQueue", () => {
           risk: "normal",
           maxPending: 10,
         }),
-      (err: unknown) => err instanceof WorkspaceMCPError && err.code === "APPROVAL_QUEUE_FULL",
+      (err: unknown) => err instanceof IDEConnectError && err.code === "APPROVAL_QUEUE_FULL",
     );
 
     q.resolveAllPending("deny");
@@ -106,7 +106,7 @@ describe("ApprovalQueue", () => {
           risk: "normal",
           denyCooldownMs: 30_000,
         }),
-      (err: unknown) => err instanceof WorkspaceMCPError && err.code === "RECENTLY_DENIED",
+      (err: unknown) => err instanceof IDEConnectError && err.code === "RECENTLY_DENIED",
     );
 
     now += 1000;
@@ -128,7 +128,7 @@ describe("ApprovalQueue", () => {
           client: "c1",
           risk: "normal",
         }),
-      (err: unknown) => err instanceof WorkspaceMCPError && err.code === "USER_PERMISSION_DENIED",
+      (err: unknown) => err instanceof IDEConnectError && err.code === "USER_PERMISSION_DENIED",
     );
   });
 });

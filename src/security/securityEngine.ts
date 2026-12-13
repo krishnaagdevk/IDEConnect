@@ -1,7 +1,7 @@
 import { relativeInsideRoot } from "../workspace/pathInside.js";
 import * as fs from "node:fs/promises";
 import * as vscode from "vscode";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 import { WorkspacePathError } from "../workspace/filesystem.js";
 import type { WorkspaceManager, ResolvedWorkspacePath } from "./workspaceManager.js";
 import {
@@ -11,7 +11,7 @@ import {
   normalizeRelativePath,
 } from "./sensitivePathDetector.js";
 import { isProtectedPath, protectedPathMessage } from "./protectedPaths.js";
-import type { WorkspaceMCPLimits } from "../config/limits.js";
+import type { IDEConnectLimits } from "../config/limits.js";
 import { isLikelyBinaryBuffer, detectMimeHint } from "../filesystem/binary.js";
 
 export type FileOperation =
@@ -27,7 +27,7 @@ export interface PathClassification {
 
 export function getConfiguredSensitiveRules(): { askPatterns: string[]; denyPatterns: string[] } {
   try {
-    const cfg = vscode.workspace.getConfiguration("workspacemcp");
+    const cfg = vscode.workspace.getConfiguration("ideconnect");
     const ask = cfg.get<string[]>("sensitive.askPatterns", []);
     const deny = cfg.get<string[]>("sensitive.denyPatterns", []);
     return {
@@ -42,7 +42,7 @@ export function getConfiguredSensitiveRules(): { askPatterns: string[]; denyPatt
 export class SecurityEngine {
   constructor(
     private readonly workspace: WorkspaceManager,
-    readonly limits: WorkspaceMCPLimits,
+    readonly limits: IDEConnectLimits,
   ) {}
 
   async resolveRealRelativePath(relativePath: string): Promise<string | undefined> {
@@ -88,9 +88,9 @@ export class SecurityEngine {
   assertNotHardDenied(relativePath: string, realRelativePath?: string): PathClassification {
     const info = this.classify(relativePath, realRelativePath);
     if (info.hardDenied) {
-      throw new WorkspaceMCPError(
+      throw new IDEConnectError(
         "SENSITIVE_ACCESS_DENIED",
-        "This file is blocked by your WorkspaceMCP deny rules. Do not try other tools to read it.",
+        "This file is blocked by your IDEConnect deny rules. Do not try other tools to read it.",
       );
     }
     return info;
@@ -104,10 +104,10 @@ export class SecurityEngine {
       (operation === "delete_directory" || operation === "delete") &&
       isProtectedPath(inner, "delete")
     ) {
-      throw new WorkspaceMCPError("PROTECTED_PATH", protectedPathMessage(inner));
+      throw new IDEConnectError("PROTECTED_PATH", protectedPathMessage(inner));
     }
     if ((operation === "write" || operation === "create") && isProtectedPath(inner, "write")) {
-      throw new WorkspaceMCPError("PROTECTED_PATH", protectedPathMessage(inner));
+      throw new IDEConnectError("PROTECTED_PATH", protectedPathMessage(inner));
     }
   }
 
@@ -123,15 +123,15 @@ export class SecurityEngine {
     const resolved = await this.resolvePath(relativePath);
     const stat = await resolved.fs.statRelative(resolved.relativePath);
     if (stat.isDirectory()) {
-      throw new WorkspaceMCPError(
+      throw new IDEConnectError(
         "FILE_IS_DIRECTORY",
         `Path is a directory, not a file: ${resolved.displayPath}`,
       );
     }
     if (stat.size > this.limits.maxReadFileSize) {
-      throw new WorkspaceMCPError(
+      throw new IDEConnectError(
         "FILE_TOO_LARGE",
-        `File exceeds WorkspaceMCP's maximum readable size (${this.limits.maxReadFileSize} bytes).`,
+        `File exceeds IDEConnect's maximum readable size (${this.limits.maxReadFileSize} bytes).`,
       );
     }
     return { ...resolved, size: stat.size };
@@ -163,46 +163,46 @@ export class SecurityEngine {
   assertWriteSize(content: string): void {
     const bytes = Buffer.byteLength(content, "utf8");
     if (bytes > this.limits.maxWriteFileSize) {
-      throw new WorkspaceMCPError(
+      throw new IDEConnectError(
         "FILE_TOO_LARGE",
-        `Content exceeds WorkspaceMCP's maximum writable size (${this.limits.maxWriteFileSize} bytes).`,
+        `Content exceeds IDEConnect's maximum writable size (${this.limits.maxWriteFileSize} bytes).`,
       );
     }
   }
 
-  mapError(err: unknown): WorkspaceMCPError | Error {
-    if (err instanceof WorkspaceMCPError) {
+  mapError(err: unknown): IDEConnectError | Error {
+    if (err instanceof IDEConnectError) {
       return err;
     }
     return mapPathError(err);
   }
 }
 
-function mapPathError(err: unknown): WorkspaceMCPError {
+function mapPathError(err: unknown): IDEConnectError {
   if (err instanceof WorkspacePathError) {
     const msg = err.message;
     if (msg.includes("File changed while")) {
-      return new WorkspaceMCPError("FILE_CHANGED_DURING_APPROVAL", msg);
+      return new IDEConnectError("FILE_CHANGED_DURING_APPROVAL", msg);
     }
     if (msg.includes("symlink")) {
-      return new WorkspaceMCPError("SYMLINK_ESCAPE", msg);
+      return new IDEConnectError("SYMLINK_ESCAPE", msg);
     }
     if (msg.includes("outside") || msg.includes("traversal")) {
-      return new WorkspaceMCPError("PATH_OUTSIDE_WORKSPACE", msg);
+      return new IDEConnectError("PATH_OUTSIDE_WORKSPACE", msg);
     }
     if (msg.includes("not found")) {
-      return new WorkspaceMCPError("FILE_NOT_FOUND", msg);
+      return new IDEConnectError("FILE_NOT_FOUND", msg);
     }
     if (msg.includes("already exists")) {
-      return new WorkspaceMCPError("FILE_ALREADY_EXISTS", msg);
+      return new IDEConnectError("FILE_ALREADY_EXISTS", msg);
     }
     if (msg.includes("directory")) {
-      return new WorkspaceMCPError("FILE_IS_DIRECTORY", msg);
+      return new IDEConnectError("FILE_IS_DIRECTORY", msg);
     }
-    return new WorkspaceMCPError("PATH_OUTSIDE_WORKSPACE", msg);
+    return new IDEConnectError("PATH_OUTSIDE_WORKSPACE", msg);
   }
   if (err instanceof Error) {
-    return new WorkspaceMCPError("OPERATION_NOT_SUPPORTED", err.message);
+    return new IDEConnectError("OPERATION_NOT_SUPPORTED", err.message);
   }
-  return new WorkspaceMCPError("OPERATION_NOT_SUPPORTED", "Operation failed.");
+  return new IDEConnectError("OPERATION_NOT_SUPPORTED", "Operation failed.");
 }

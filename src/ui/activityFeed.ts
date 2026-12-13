@@ -80,7 +80,7 @@ export class ActivityFeed implements vscode.TreeDataProvider<vscode.TreeItem>, v
   }
 
   private sync(): void {
-    void vscode.commands.executeCommand("setContext", "workspacemcp.activityPaused", this.paused);
+    void vscode.commands.executeCommand("setContext", "ideconnect.activityPaused", this.paused);
     if (this.view) {
       this.view.description = this.paused ? "paused" : undefined;
     }

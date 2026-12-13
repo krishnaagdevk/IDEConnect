@@ -24,7 +24,7 @@ Copy the whole block to Gemini:
 
 ~~~~text
 ROLE
-You are a senior TypeScript engineer on WorkspaceMCP, a VS Code extension that exposes the open folder as an MCP server to remote AI chats. Treat every MCP request as coming from an untrusted model. A review found your Phase 0 changes can still be bypassed. Fix the items below at their root. Do not weaken any approval. No new dependencies. Keep tool names and arguments unchanged.
+You are a senior TypeScript engineer on IDEConnect, a VS Code extension that exposes the open folder as an MCP server to remote AI chats. Treat every MCP request as coming from an untrusted model. A review found your Phase 0 changes can still be bypassed. Fix the items below at their root. Do not weaken any approval. No new dependencies. Keep tool names and arguments unchanged.
 
 F1. Command policy: stop trying to understand shell syntax. (src/execution/commandPolicy.ts)
 Today `git status \" ; touch x ; echo \"` is classed safe and runs touch with no prompt, because the splitter treats an escaped quote as opening a string. `git diff --no\-index /dev/null .e\nv` reads .env. `node --check -r ./evil.js ok.js` executes evil.js. `git log -u` and `git branch -D name` are also "safe".
@@ -46,7 +46,7 @@ Today `npm test ; touch x` is treated as a project check: the dialog shows only 
 isProjectCheckCommand must accept only a complete, anchored command with the same safe character set (for example ^(npm|pnpm|yarn|bun) (test|run [A-Za-z0-9:_-]+)$, and the pytest, go test, cargo test equivalents with no shell characters). Anything else goes to requestCommandPermission. The script dialog must always show the exact command string as well as the script text.
 
 F3. Deny and sensitive rules at one chokepoint. (src/security/securityEngine.ts, src/git/gitContextProvider.ts)
-Today a file matching workspacemcp.sensitive.denyPatterns appears in git_diff.
+Today a file matching ideconnect.sensitive.denyPatterns appears in git_diff.
 - Call the hard-deny check inside SecurityEngine.resolvePath, on both the requested path and the resolved real path, so every tool that resolves a path is covered (LSP tools, move, copy, delete, history, undo, read_files).
 - redactSensitiveDiffSections must use evaluateSensitivePath with the configured ask and deny patterns, for diff, staged diff and show.
 - get_repo_map, lsp_workspace_symbols, lsp_find_references and git_blame must omit denied files.
@@ -66,7 +66,7 @@ F6. Smaller gaps
 - http_request and local_port approvals must be risk "high" so "Approve all safe edits" cannot approve them.
 - The http_request dedupe payload must include method, headers and body.
 - Command, script and process-input prompts are high risk: show them as modal dialogs. Non-modal notifications drop line breaks and hide the command.
-- workspacemcp.autoStartThisWorkspace is read but never written. After a successful manual start ask once: "Start WorkspaceMCP automatically whenever you open this folder?" buttons "Yes, for this folder" / "No".
+- ideconnect.autoStartThisWorkspace is read but never written. After a successful manual start ask once: "Start IDEConnect automatically whenever you open this folder?" buttons "Yes, for this folder" / "No".
 - copyClientConfig, the low-token Gemini config and the Kimi plugin export still embed the primary token. Use a named token per client (names "Gemini CLI", "Kimi", "Claude", "ChatGPT" and so on). "Copy URL" must ask which client instead of sharing one "URL Connector" token.
 - Always block the window server's real port and the Hub's real port for http_request and wait_for_local_server (today the configured values are used and mcp.port is usually 0).
 - When ensureHubRunning shuts down an old Hub, wait for that process to exit (up to 10 s) before starting the new one; a fixed 400 ms can race the lock file.

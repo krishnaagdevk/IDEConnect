@@ -6,9 +6,9 @@ import * as vscode from "vscode";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
-  WorkspaceMCPError,
-  toWorkspaceMCPError,
-  toolErrorFromWorkspaceMCP,
+  IDEConnectError,
+  toIDEConnectError,
+  toolErrorFromIDEConnect,
   toolErrorMessage,
 } from "../core/errors.js";
 import { withDeadline } from "../core/deadline.js";
@@ -273,7 +273,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
             realRel,
           );
           if (decision === "deny") {
-            throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Access denied by the user.");
+            throw new IDEConnectError("USER_PERMISSION_DENIED", "Access denied by the user.");
           }
         }
         const payload = await security().readTextOrBinaryMetadata(resolved.displayPath);
@@ -496,14 +496,14 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
           if (isSensitivePath(displayScope) || isSensitiveDirectoryPath(displayScope)) {
             const decision = await ctx.permissions.requestSensitiveSearchPermission(displayScope);
             if (decision === "deny") {
-              throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Search denied by the user.");
+              throw new IDEConnectError("USER_PERMISSION_DENIED", "Search denied by the user.");
             }
             allowSensitive = true;
           }
         }
 
         const respectGitignore = vscode.workspace
-          .getConfiguration("workspacemcp")
+          .getConfiguration("ideconnect")
           .get<boolean>("searchRespectGitignore", true);
 
         const searchOpts = {
@@ -611,7 +611,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
             "list_directory",
           );
           if (decision === "deny") {
-            throw new WorkspaceMCPError(
+            throw new IDEConnectError(
               "USER_PERMISSION_DENIED",
               "Directory listing denied by the user.",
             );
@@ -662,14 +662,14 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
           const snapshot = await resolved.fs.readFileIfExists(resolved.relativePath);
           if (snapshot === undefined) {
             if (!create_if_missing) {
-              throw new WorkspaceMCPError(
+              throw new IDEConnectError(
                 "FILE_NOT_FOUND",
                 "File not found. Pass create_if_missing: true or use create_file.",
               );
             }
             const decision = await ctx.permissions.requestCreatePermission(resolved.displayPath);
             if (decision === "deny") {
-              throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Create denied by the user.");
+              throw new IDEConnectError("USER_PERMISSION_DENIED", "Create denied by the user.");
             }
             const parentDir = parentDirectoryOf(resolved.relativePath);
             const parentDirsToCreate =
@@ -699,7 +699,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
             content,
           );
           if (decision === "deny") {
-            throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Write denied by the user.");
+            throw new IDEConnectError("USER_PERMISSION_DENIED", "Write denied by the user.");
           }
           await resolved.fs.writeFileAtomic(resolved.relativePath, content, {
             expectedContentHash: contentHashBefore,
@@ -776,7 +776,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
                 ? [{ old_string, new_string, replace_all }]
                 : undefined;
           if (!editList) {
-            throw new WorkspaceMCPError(
+            throw new IDEConnectError(
               "INVALID_ARGUMENT",
               "Provide either (old_string, new_string) or a non-empty edits[] array.",
             );
@@ -785,7 +785,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
           const resolved = await security().resolvePath(filePath);
           const snapshot = await resolved.fs.readFileIfExists(resolved.relativePath);
           if (snapshot === undefined) {
-            throw new WorkspaceMCPError(
+            throw new IDEConnectError(
               "FILE_NOT_FOUND",
               "File not found. Use create_file to create new files.",
             );
@@ -821,7 +821,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
             "edit_file",
           );
           if (decision === "deny") {
-            throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Edit denied by the user.");
+            throw new IDEConnectError("USER_PERMISSION_DENIED", "Edit denied by the user.");
           }
 
           const absPath = resolved.fs.absolutePathForRelative(resolved.relativePath);
@@ -889,7 +889,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
           const resolved = await security().resolvePath(filePath);
           const snapshot = await resolved.fs.readFileIfExists(resolved.relativePath);
           if (snapshot === undefined) {
-            throw new WorkspaceMCPError("FILE_NOT_FOUND", "File not found.");
+            throw new IDEConnectError("FILE_NOT_FOUND", "File not found.");
           }
           assertFileReadIfRequired(ctx, resolved.displayPath, snapshot);
           const { newContent, addedLines } = applyInsertLines(snapshot, after_line, text);
@@ -901,7 +901,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
             "insert_lines",
           );
           if (decision === "deny") {
-            throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Insert denied by the user.");
+            throw new IDEConnectError("USER_PERMISSION_DENIED", "Insert denied by the user.");
           }
           const absPath = resolved.fs.absolutePathForRelative(resolved.relativePath);
           const usedEditor = await applyContentThroughEditorIfOpen(absPath, newContent, snapshot);
@@ -961,7 +961,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
           const resolved = await security().resolvePath(filePath);
           const snapshot = await resolved.fs.readFileIfExists(resolved.relativePath);
           if (snapshot === undefined) {
-            throw new WorkspaceMCPError("FILE_NOT_FOUND", "File not found.");
+            throw new IDEConnectError("FILE_NOT_FOUND", "File not found.");
           }
           assertFileReadIfRequired(ctx, resolved.displayPath, snapshot);
           const { newContent, replacedLines, newLines } = applyReplaceRange(
@@ -979,7 +979,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
             "replace_range",
           );
           if (decision === "deny") {
-            throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Replace denied by the user.");
+            throw new IDEConnectError("USER_PERMISSION_DENIED", "Replace denied by the user.");
           }
           const absPath = resolved.fs.absolutePathForRelative(resolved.relativePath);
           const usedEditor = await applyContentThroughEditorIfOpen(absPath, newContent, snapshot);
@@ -1041,7 +1041,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
           const resolved = await security().resolvePath(filePath);
           const snapshot = await resolved.fs.readFileIfExists(resolved.relativePath);
           if (snapshot === undefined) {
-            throw new WorkspaceMCPError("FILE_NOT_FOUND", "File not found.");
+            throw new IDEConnectError("FILE_NOT_FOUND", "File not found.");
           }
           assertFileReadIfRequired(ctx, resolved.displayPath, snapshot);
 
@@ -1070,7 +1070,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
             "apply_and_verify",
           );
           if (decision === "deny") {
-            throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Edit denied by the user.");
+            throw new IDEConnectError("USER_PERMISSION_DENIED", "Edit denied by the user.");
           }
 
           const absPath = resolved.fs.absolutePathForRelative(resolved.relativePath);
@@ -1097,7 +1097,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
             { absolutePath: absPath, displayPath: resolved.displayPath },
           ]);
           const limits = ctx.services.executionLimits;
-          const cfg = vscode.workspace.getConfiguration("workspacemcp");
+          const cfg = vscode.workspace.getConfiguration("ideconnect");
           const effectiveShell =
             process.platform === "win32"
               ? cfg.get<string>("execution.defaultShell", "cmd")
@@ -1115,7 +1115,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
                 "apply_and_verify",
               );
               if (decision === "deny") {
-                throw new WorkspaceMCPError(
+                throw new IDEConnectError(
                   "USER_PERMISSION_DENIED",
                   "Verification script execution denied by the user.",
                 );
@@ -1212,7 +1212,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
           const registerTarget = (targetPath: string) => {
             const key = targetPath.toLowerCase();
             if (seenTargets.has(key)) {
-              throw new WorkspaceMCPError(
+              throw new IDEConnectError(
                 "INVALID_ARGUMENT",
                 `Duplicate patch target: ${targetPath}`,
               );
@@ -1230,7 +1230,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
               }
               const snapshot = await resolved.fs.readFileIfExists(resolved.relativePath);
               if (snapshot === undefined) {
-                throw new WorkspaceMCPError("FILE_NOT_FOUND", `Patch target not found: ${op.path}`);
+                throw new IDEConnectError("FILE_NOT_FOUND", `Patch target not found: ${op.path}`);
               }
               assertFileReadIfRequired(ctx, resolved.displayPath, snapshot);
               const newContent = applyPatchHunks(snapshot, op.hunks);
@@ -1246,7 +1246,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
                   security().assertNotProtected(op.path, "delete");
                   security().assertNotProtected(op.moveTo, "write");
                   if (await candidate.fs.fileExists(candidate.relativePath)) {
-                    throw new WorkspaceMCPError(
+                    throw new IDEConnectError(
                       "FILE_ALREADY_EXISTS",
                       `Patch move target already exists: ${op.moveTo}`,
                     );
@@ -1288,10 +1288,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
                 warnings.push(`Sensitive file creation: ${resolved.displayPath}`);
               }
               if (await resolved.fs.fileExists(resolved.relativePath)) {
-                throw new WorkspaceMCPError(
-                  "FILE_ALREADY_EXISTS",
-                  `File already exists: ${op.path}`,
-                );
+                throw new IDEConnectError("FILE_ALREADY_EXISTS", `File already exists: ${op.path}`);
               }
               dryOperations.push({
                 path: resolved.displayPath,
@@ -1315,10 +1312,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
               warnings.push(`Deletes file: ${resolved.displayPath}`);
               const snapshot = await resolved.fs.readFileIfExists(resolved.relativePath);
               if (snapshot === undefined) {
-                throw new WorkspaceMCPError(
-                  "FILE_NOT_FOUND",
-                  `Delete target not found: ${op.path}`,
-                );
+                throw new IDEConnectError("FILE_NOT_FOUND", `Delete target not found: ${op.path}`);
               }
               dryOperations.push({
                 path: resolved.displayPath,
@@ -1362,7 +1356,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
             contentSha256(patch_text),
           );
           if (patchDecision === "deny") {
-            throw new WorkspaceMCPError(
+            throw new IDEConnectError(
               "USER_PERMISSION_DENIED",
               "Multi-file patch denied by the user.",
             );
@@ -1373,20 +1367,20 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
             if (item.kind === "update" || item.kind === "delete") {
               const current = await item.resolved.fs.readFileIfExists(item.resolved.relativePath);
               if (current === undefined) {
-                throw new WorkspaceMCPError(
+                throw new IDEConnectError(
                   "FILE_NOT_FOUND",
                   `Patch target disappeared before write: ${item.displayPath}`,
                 );
               }
               if (contentSha256(current) !== item.hash) {
-                throw new WorkspaceMCPError(
+                throw new IDEConnectError(
                   "FILE_CHANGED_DURING_APPROVAL",
                   `File changed during approval: ${item.displayPath}`,
                 );
               }
               if (item.kind === "update" && item.moveToResolved) {
                 if (await item.moveToResolved.fs.fileExists(item.moveToResolved.relativePath)) {
-                  throw new WorkspaceMCPError(
+                  throw new IDEConnectError(
                     "FILE_ALREADY_EXISTS",
                     `Patch move target appeared during approval: ${item.moveToResolved.displayPath}`,
                   );
@@ -1394,7 +1388,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
               }
             } else if (item.kind === "add") {
               if (await item.resolved.fs.fileExists(item.resolved.relativePath)) {
-                throw new WorkspaceMCPError(
+                throw new IDEConnectError(
                   "FILE_ALREADY_EXISTS",
                   `Patch add target appeared during approval: ${item.displayPath}`,
                 );
@@ -1501,7 +1495,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
                 await revertEditBatch(security(), [...batchSnapshots].reverse());
               } catch (rollbackErr) {
                 const affected = [...new Set(batchSnapshots.map((s) => s.path))];
-                throw new WorkspaceMCPError(
+                throw new IDEConnectError(
                   "PARTIAL_APPLY",
                   `Patch failed (${err instanceof Error ? err.message : String(err)}) and rollback failed (${rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr)}). Files possibly modified: ${affected.join(", ")}`,
                 );
@@ -1513,7 +1507,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
 
           const clientLabel = ctx.getClientLabel();
           const historyEnabled = vscode.workspace
-            .getConfiguration("workspacemcp")
+            .getConfiguration("ideconnect")
             .get<boolean>("history.enabled", true);
           for (const item of planned) {
             const targetPath =
@@ -1609,7 +1603,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
           preview.relativePath = snap.path;
           const decision = await ctx.permissions.requestDeleteDirectoryPermission(preview);
           if (decision === "deny") {
-            throw new WorkspaceMCPError(
+            throw new IDEConnectError(
               "USER_PERMISSION_DENIED",
               `${toolLabel} directory delete denied by the user.`,
             );
@@ -1618,7 +1612,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
       } else {
         const decision = await ctx.permissions.requestCreateDirectoryPermission(snap.path);
         if (decision === "deny") {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "USER_PERMISSION_DENIED",
             `${toolLabel} directory restore denied by the user.`,
           );
@@ -1634,14 +1628,14 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
         toolLabel,
       );
       if (decision === "deny") {
-        throw new WorkspaceMCPError("USER_PERMISSION_DENIED", `${toolLabel} denied by the user.`);
+        throw new IDEConnectError("USER_PERMISSION_DENIED", `${toolLabel} denied by the user.`);
       }
     } else {
       const resolved = await security().resolvePath(snap.path);
       if (await resolved.fs.fileExists(resolved.relativePath)) {
         const decision = await ctx.permissions.requestDeletePermission(resolved.displayPath);
         if (decision === "deny") {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "USER_PERMISSION_DENIED",
             `${toolLabel} delete denied by the user.`,
           );
@@ -1655,7 +1649,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
     {
       annotations: getToolAnnotations("undo_edit"),
       description:
-        "Revert the most recent file or directory edit made by WorkspaceMCP (optionally scoped to a specific file path).",
+        "Revert the most recent file or directory edit made by IDEConnect (optionally scoped to a specific file path).",
       inputSchema: {
         path: z.string().optional().describe("Optional workspace-relative file path to undo"),
       },
@@ -1692,7 +1686,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
     {
       annotations: getToolAnnotations("redo_edit"),
       description:
-        "Re-apply the most recently undone WorkspaceMCP edit (optionally scoped to a specific file path).",
+        "Re-apply the most recently undone IDEConnect edit (optionally scoped to a specific file path).",
       inputSchema: {
         path: z.string().optional().describe("Optional workspace-relative file path to redo"),
       },
@@ -1739,20 +1733,20 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
         security().assertWriteSize(content);
         const resolved = await security().resolvePath(filePath);
         if (await resolved.fs.fileExists(resolved.relativePath)) {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "FILE_ALREADY_EXISTS",
             "File already exists. Use write_file to modify it.",
           );
         }
         if (await directoryExists(resolved.fs, resolved.relativePath)) {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "FILE_IS_DIRECTORY",
             "Cannot create file because the target path is an existing directory.",
           );
         }
         const decision = await ctx.permissions.requestCreatePermission(resolved.displayPath);
         if (decision === "deny") {
-          throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Create denied by the user.");
+          throw new IDEConnectError("USER_PERMISSION_DENIED", "Create denied by the user.");
         }
         const parentDir = parentDirectoryOf(resolved.relativePath);
         const parentDirsToCreate =
@@ -1788,7 +1782,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
         const resolved = await security().resolvePath(filePath);
         const stat = await resolved.fs.statRelative(resolved.relativePath);
         if (stat.isDirectory()) {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "FILE_IS_DIRECTORY",
             "delete_file cannot delete directories. Use delete_directory.",
           );
@@ -1796,7 +1790,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
         const fingerprintBefore = fileStatFingerprint(stat);
         const decision = await ctx.permissions.requestDeletePermission(resolved.displayPath);
         if (decision === "deny") {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "USER_PERMISSION_DENIED",
             "File deletion was denied by the user.",
           );
@@ -1805,10 +1799,10 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
           .statRelative(resolved.relativePath)
           .catch(() => undefined);
         if (!statAfter) {
-          throw new WorkspaceMCPError("FILE_NOT_FOUND", "File no longer exists.");
+          throw new IDEConnectError("FILE_NOT_FOUND", "File no longer exists.");
         }
         if (fileStatFingerprint(statAfter) !== fingerprintBefore) {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "FILE_CHANGED_DURING_APPROVAL",
             "File changed while the operation was awaiting approval. Deletion was not applied.",
           );
@@ -1864,13 +1858,13 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
         }
         const srcStat = await src.fs.statRelative(src.relativePath);
         if (!srcStat.isFile()) {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "FILE_IS_DIRECTORY",
             `Source path is a directory: ${source_path}`,
           );
         }
         if (!overwrite && (await dest.fs.fileExists(dest.relativePath))) {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "FILE_ALREADY_EXISTS",
             `Destination already exists: ${destination_path}`,
           );
@@ -1880,11 +1874,11 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
           ? await ctx.permissions.requestReadPermission(src.displayPath, "move_file")
           : "allow";
         if (readDecision === "deny") {
-          throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Move denied by the user.");
+          throw new IDEConnectError("USER_PERMISSION_DENIED", "Move denied by the user.");
         }
         const createDecision = await ctx.permissions.requestCreatePermission(dest.displayPath);
         if (createDecision === "deny") {
-          throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Move denied by the user.");
+          throw new IDEConnectError("USER_PERMISSION_DENIED", "Move denied by the user.");
         }
 
         const srcAbs = src.fs.absolutePathForRelative(src.relativePath);
@@ -1963,20 +1957,20 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
         const src = await security().validateRead(source_path);
         const dest = await security().resolvePath(destination_path);
         if (src.displayPath === dest.displayPath) {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "INVALID_ARGUMENT",
             "Source and destination paths must differ.",
           );
         }
         const srcStat = await src.fs.statRelative(src.relativePath);
         if (!srcStat.isFile()) {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "FILE_IS_DIRECTORY",
             `Source path is a directory: ${source_path}`,
           );
         }
         if (!overwrite && (await dest.fs.fileExists(dest.relativePath))) {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "FILE_ALREADY_EXISTS",
             `Destination already exists: ${destination_path}`,
           );
@@ -1988,12 +1982,12 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
             "copy_file",
           );
           if (readDecision === "deny") {
-            throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Copy denied by the user.");
+            throw new IDEConnectError("USER_PERMISSION_DENIED", "Copy denied by the user.");
           }
         }
         const createDecision = await ctx.permissions.requestCreatePermission(dest.displayPath);
         if (createDecision === "deny") {
-          throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Copy denied by the user.");
+          throw new IDEConnectError("USER_PERMISSION_DENIED", "Copy denied by the user.");
         }
 
         const srcAbs = src.fs.absolutePathForRelative(src.relativePath);
@@ -2044,7 +2038,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
       return runTool(ctx, "create_directory", dirPath, async () => {
         const resolved = await security().resolvePath(dirPath);
         if (await pathIsExistingFile(resolved.fs, resolved.relativePath)) {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "PATH_IS_FILE",
             "Cannot create directory because the target path is an existing file.",
           );
@@ -2056,7 +2050,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
           resolved.displayPath,
         );
         if (decision === "deny") {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "USER_PERMISSION_DENIED",
             "Directory creation was denied by the user.",
           );
@@ -2096,7 +2090,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
         preview.relativePath = resolved.displayPath;
         const decision = await ctx.permissions.requestDeleteDirectoryPermission(preview);
         if (decision === "deny") {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "USER_PERMISSION_DENIED",
             "Directory deletion was denied by the user.",
           );
@@ -2170,7 +2164,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
     {
       annotations: getToolAnnotations("restore_file_version"),
       description:
-        "Restores a workspace file to a specific revision from WorkspaceMCP AI edit history.",
+        "Restores a workspace file to a specific revision from IDEConnect AI edit history.",
       inputSchema: {
         path: z.string().describe("Workspace-relative file path"),
         revision_id: z.string().describe("Revision ID from get_file_history"),
@@ -2185,14 +2179,14 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
           const resolved = await security().resolvePath(filePath);
           const rev = ctx.services.fileHistory?.getRevisionById(revision_id);
           if (!rev || rev.path !== resolved.displayPath) {
-            throw new WorkspaceMCPError(
+            throw new IDEConnectError(
               "FILE_NOT_FOUND",
               `Revision '${revision_id}' not found for ${resolved.displayPath}.`,
             );
           }
           const targetContent = await ctx.services.fileHistory?.readBlob(rev.afterHash);
           if (targetContent === undefined) {
-            throw new WorkspaceMCPError(
+            throw new IDEConnectError(
               "OPERATION_NOT_SUPPORTED",
               "Revision content is not available.",
             );
@@ -2206,7 +2200,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
             "restore_file_version",
           );
           if (decision === "deny") {
-            throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Restore denied by the user.");
+            throw new IDEConnectError("USER_PERMISSION_DENIED", "Restore denied by the user.");
           }
           await resolved.fs.writeFileAtomic(
             resolved.relativePath,
@@ -2241,7 +2235,7 @@ export function gitForRoot(ctx: ToolHandlersContext, rootName?: string): GitCont
   }
   const found = ctx.workspace.roots.find((r) => r.name === rootName.trim());
   if (!found) {
-    throw new WorkspaceMCPError(
+    throw new IDEConnectError(
       "INVALID_ARGUMENT",
       `Unknown workspace root "${rootName}". Available: ${ctx.workspace.roots.map((r) => r.name).join(", ")}`,
     );
@@ -2285,7 +2279,7 @@ function recordFileChange(
     ...(input.batchId ? { batchId: input.batchId } : {}),
   });
   const historyEnabled = vscode.workspace
-    .getConfiguration("workspacemcp")
+    .getConfiguration("ideconnect")
     .get<boolean>("history.enabled", true);
   if (historyEnabled) {
     ctx.services.fileHistory?.recordChange({
@@ -2312,7 +2306,7 @@ function assertFileReadIfRequired(
 ): void {
   ctx.services.security.assertNotHardDenied(displayPath);
   const requireRead = vscode.workspace
-    .getConfiguration("workspacemcp")
+    .getConfiguration("ideconnect")
     .get<boolean>("edit.requireRead", true);
   if (!requireRead) {
     return;
@@ -2351,7 +2345,7 @@ function shouldEchoProjectHeader(ctx: ToolHandlersContext): string | undefined {
   }
   try {
     const enabled = vscode.workspace
-      .getConfiguration("workspacemcp")
+      .getConfiguration("ideconnect")
       .get<boolean>("projects.echoHeader", true);
     if (!enabled) {
       return undefined;
@@ -2414,7 +2408,7 @@ export async function runTool(
   const endInFlight = ctx.services.activity.begin({ tool: operation, path: pathLabel, client });
   const started = Date.now();
   const perfLoop =
-    process.env.WORKSPACEMCP_PERF === "1" ? monitorEventLoopDelay({ resolution: 10 }) : undefined;
+    process.env.IDECONNECT_PERF === "1" ? monitorEventLoopDelay({ resolution: 10 }) : undefined;
   perfLoop?.enable();
   const progressToken = extra?._meta?.progressToken;
   const sendNotification = extra?.sendNotification;
@@ -2438,9 +2432,9 @@ export async function runTool(
     try {
       if (ctx.permissions.isToolBlocked(operation)) {
         callMeta.decision = "policy";
-        throw new WorkspaceMCPError(
+        throw new IDEConnectError(
           "USER_PERMISSION_DENIED",
-          `${operation} is blocked in WorkspaceMCP Configure Permissions. Open Configure Permissions from the WorkspaceMCP sidebar.`,
+          `${operation} is blocked in IDEConnect Configure Permissions. Open Configure Permissions from the IDEConnect sidebar.`,
         );
       }
       const deadlineMs = defaultToolDeadlineMs(operation);
@@ -2496,16 +2490,16 @@ export async function runTool(
       return prependProjectHeader(ctx, result);
     } catch (err: unknown) {
       const denied =
-        err instanceof WorkspaceMCPError && err.code === "USER_PERMISSION_DENIED"
+        err instanceof IDEConnectError && err.code === "USER_PERMISSION_DENIED"
           ? "DENIED"
           : "ERROR";
       const durationMs = Date.now() - started;
-      const detail = err instanceof WorkspaceMCPError ? err.code : undefined;
+      const detail = err instanceof IDEConnectError ? err.code : undefined;
       const decisionSource: AuditDecisionSource | undefined =
         callMeta.decision ??
-        (err instanceof WorkspaceMCPError && err.code === "TIMEOUT"
+        (err instanceof IDEConnectError && err.code === "TIMEOUT"
           ? "timeout"
-          : err instanceof WorkspaceMCPError && err.code === "USER_PERMISSION_DENIED"
+          : err instanceof IDEConnectError && err.code === "USER_PERMISSION_DENIED"
             ? "user-deny"
             : undefined);
       try {
@@ -2543,8 +2537,8 @@ export async function runTool(
       } catch {
         // ignore audit error
       }
-      const coded = toWorkspaceMCPError(err);
-      return prependProjectHeader(ctx, toolErrorFromWorkspaceMCP(coded));
+      const coded = toIDEConnectError(err);
+      return prependProjectHeader(ctx, toolErrorFromIDEConnect(coded));
     } finally {
       endInFlight();
       if (perfLoop) {

@@ -1,4 +1,4 @@
-# WorkspaceMCP — Audit Report
+# IDEConnect — Audit Report
 
 > **Status note (2026-12-11):** this report predates several fixes. LB-A-57 (self-test) and LB-A-60 (permissions screen) are already fixed in code, and many P0/P1 items were fixed in earlier passes. See `docs/IMPROVEMENTS.md` ("Status update") and `docs/audit/03-bugs-ux-and-sonnet-plan.md` for the current state.
 
@@ -33,10 +33,10 @@ not covered by any test. Nothing was run against a live server, a tunnel or a re
 
 - `apply_patch` **does** validate every target before writing and rolls back on failure. What is
   missing is a single summary approval (LB-A-21).
-- The default tool surface is **40 tools** (`workspacemcp.toolProfile = "core"`), not 60.
-- WorkspaceMCP runs a **Hub** daemon by default (`workspacemcp.hub.enabled = true`) that owns the
+- The default tool surface is **40 tools** (`ideconnect.toolProfile = "core"`), not 60.
+- IDEConnect runs a **Hub** daemon by default (`ideconnect.hub.enabled = true`) that owns the
   tunnel and forwards to each window. Several findings are Hub-specific.
-- WorkspaceMCP **does** auto-start after first setup, although the README says it does not.
+- IDEConnect **does** auto-start after first setup, although the README says it does not.
 - There is also a built-in agent view (`src/agent/`). It was not audited; it is outside your goal.
 
 ## Summary
@@ -133,7 +133,7 @@ not covered by any test. Nothing was run against a live server, a tunnel or a re
 
 **LB-A-16 | C | P0 | CONFIRMED-RUN** — Read any file with no approval
 - Evidence: `head .env`, `grep -r KEY .env`, `rg . .env`, `findstr . .env`, `tail C:/Users/x/.ssh/id_rsa`, `head ../outside.txt` and `git log -p` all classify `safe`.
-- Impact: Bypasses workspace boundaries and sensitive-file prompts. `~/.workspacemcp/hub-secret` is readable this way, and `http_request` lets the caller send it as a header, which skips token auth.
+- Impact: Bypasses workspace boundaries and sensitive-file prompts. `~/.ideconnect/hub-secret` is readable this way, and `http_request` lets the caller send it as a header, which skips token auth.
 - Fix: Remove file-reading programs from the safe list; check every argument that looks like a path.
 
 **LB-A-17 | C | P0 | CONFIRMED** — Checks run project scripts without command approval
@@ -182,9 +182,9 @@ not covered by any test. Nothing was run against a live server, a tunnel or a re
 - Fix: Never-auto list wins over per-tool policy.
 
 **LB-A-26 | C | P1 | CONFIRMED** — Localhost probing is open
-- Evidence: `wait_for_local_server` needs no approval; neither it nor `http_request` limits ports; custom headers pass through, including `x-workspacemcp-hub-secret`.
+- Evidence: `wait_for_local_server` needs no approval; neither it nor `http_request` limits ports; custom headers pass through, including `x-ideconnect-hub-secret`.
 - Impact: Port scanning and access to unrelated local services.
-- Fix: Port allowlist setting; strip `x-workspacemcp-*` headers; block WorkspaceMCP's own ports.
+- Fix: Port allowlist setting; strip `x-ideconnect-*` headers; block IDEConnect's own ports.
 
 **LB-A-27 | C | P2 | CONFIRMED** — Writes can differ from what was approved
 - Evidence: `edit_file` re-applies to a changed file and writes without asking again (`tools.ts:581-609`); `restore_file_version` writes without an expected hash (`:1646`).
@@ -209,14 +209,14 @@ not covered by any test. Nothing was run against a live server, a tunnel or a re
 - Fix: Normalise case and trailing dots/spaces; classify the real path.
 
 **LB-A-31 | D | P1 | CONFIRMED-RUN** — Coverage gaps; rules not editable; no hard deny
-- Evidence: false for `prod.env`, `.envrc`, `.mcp.json`; also missing `.cursor/mcp.json`, `.vscode/mcp.json` (WorkspaceMCP's own configs put its token there). The list is hard-coded.
+- Evidence: false for `prod.env`, `.envrc`, `.mcp.json`; also missing `.cursor/mcp.json`, `.vscode/mcp.json` (IDEConnect's own configs put its token there). The list is hard-coded.
 - Impact: The model can read its own credential; you cannot protect project-specific files.
 - Fix: Add patterns; user lists for "ask" and "never"; audit every hit.
 
 **LB-A-32 | D | P1 | CONFIRMED-RUN** — Output redaction misses common secrets
 - Evidence: `sk-ant-…`, `sk-proj-…`, `AIza…`, `github_pat_…`, `local_…`, `STRIPE_KEY=…` pass through unchanged.
 - Impact: Secrets in logs reach the chat.
-- Fix: More patterns, plus exact-match redaction of WorkspaceMCP's own tokens.
+- Fix: More patterns, plus exact-match redaction of IDEConnect's own tokens.
 
 **LB-A-33 | D | P1 | CONFIRMED** — Audit log cannot answer "what did it do?"
 - Evidence: `run_command` records the working directory, not the command (`executionTools.ts:89`); no approval source, no session; blocked calls unlogged; "View" dumps 50 raw JSON lines.

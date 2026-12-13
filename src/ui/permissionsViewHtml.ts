@@ -23,7 +23,7 @@ export function renderPermissionsScreenBody(
       </div>
       <h1 class="perm-title">Configure Permissions</h1>
       <p class="perm-subtitle">Select what AI can access</p>
-      <p class="perm-lead">Applies to MCP clients (ChatGPT, Claude, Gemini, etc.) using WorkspaceMCP. <strong>Always Allow</strong> skips WorkspaceMCP approval dialogs for non-destructive tools. Destructive and sensitive operations always ask.</p>
+      <p class="perm-lead">Applies to MCP clients (ChatGPT, Claude, Gemini, etc.) using IDEConnect. <strong>Always Allow</strong> skips IDEConnect approval dialogs for non-destructive tools. Destructive and sensitive operations always ask.</p>
       <div class="perm-toolbar">
         <button type="button" class="${turboMode ? "primary" : "secondary"}" data-action="toggleTurboMode">
           Turbo Mode: ${turboMode ? "ON " : "OFF"}

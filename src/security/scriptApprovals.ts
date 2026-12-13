@@ -19,7 +19,7 @@ export interface WorkspaceStateLike {
   update(key: string, value: unknown): Thenable<void> | Promise<void>;
 }
 
-const TRUSTED_FINGERPRINTS_KEY = "workspacemcp.trustedScriptFingerprints";
+const TRUSTED_FINGERPRINTS_KEY = "ideconnect.trustedScriptFingerprints";
 
 function findNearestFile(
   startDir: string,

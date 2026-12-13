@@ -1,18 +1,18 @@
-# WorkspaceMCP
+# IDEConnect
 
-**WorkspaceMCP** is a VS Code extension that turns the folder you have open in the editor into a **remote MCP server** your AI tools can call safely. The model stays in Claude, ChatGPT, Gemini, or another MCP client; **your code, terminal, git state, and diagnostics stay on your machine**. WorkspaceMCP handles authentication, workspace boundaries, sensitive-file rules, and VS Code approval dialogs before anything destructive runs.
+**IDEConnect** is a VS Code extension that turns the folder you have open in the editor into a **remote MCP server** your AI tools can call safely. The model stays in Claude, ChatGPT, Gemini, or another MCP client; **your code, terminal, git state, and diagnostics stay on your machine**. IDEConnect handles authentication, workspace boundaries, sensitive-file rules, and VS Code approval dialogs before anything destructive runs.
 
 **Connection guides and client compatibility:** [docs/clients/compat.md](docs/clients/compat.md)
 
 Install it from the VS Code Marketplace.
 
-> **Local-first:** WorkspaceMCP is a **free VS Code extension**. There is **no WorkspaceMCP backend server**—the MCP server runs inside VS Code on your computer, your project files stay on disk, and tools execute in your workspace. Remote AI clients only talk to **your machine** (localhost, or an optional tunnel you configure). The **WorkspaceMCP MCP token** and **ngrok authtoken** are stored in **VS Code SecretStorage** on your system.
+> **Local-first:** IDEConnect is a **free VS Code extension**. There is **no IDEConnect backend server**—the MCP server runs inside VS Code on your computer, your project files stay on disk, and tools execute in your workspace. Remote AI clients only talk to **your machine** (localhost, or an optional tunnel you configure). The **IDEConnect MCP token** and **ngrok authtoken** are stored in **VS Code SecretStorage** on your system.
 
 ---
 
 ## What it is for
 
-Use WorkspaceMCP when you want an AI agent to:
+Use IDEConnect when you want an AI agent to:
 
 - Read and edit project files **in the repo you already opened in VS Code**
 - Run **tests and shell commands** in that workspace (with limits and approval where needed)
@@ -20,7 +20,7 @@ Use WorkspaceMCP when you want an AI agent to:
 - Hit **local dev servers** (localhost HTTP) while you iterate
 - Share **project context** across sessions or different agents (`get_project_context` / `update_project_context`)
 
-WorkspaceMCP is **not** a cloud IDE. The MCP server listens on **localhost**; optional **ngrok** or **Cloudflare quick tunnel** exposes it over HTTPS so remote MCP clients (e.g. Claude in the browser) can reach your machine.
+IDEConnect is **not** a cloud IDE. The MCP server listens on **localhost**; optional **ngrok** or **Cloudflare quick tunnel** exposes it over HTTPS so remote MCP clients (e.g. Claude in the browser) can reach your machine.
 
 ---
 
@@ -28,27 +28,27 @@ WorkspaceMCP is **not** a cloud IDE. The MCP server listens on **localhost**; op
 
 ```
 MCP client (Claude, ChatGPT, Gemini, …)
-        │  HTTPS + WorkspaceMCP token
+        │  HTTPS + IDEConnect token
         ▼
 Public tunnel (optional)     or     http://127.0.0.1:<port>/mcp
         │
         ▼
-WorkspaceMCP MCP server in VS Code
+IDEConnect MCP server in VS Code
         │  auth → workspace checks → permissions → tools
         ▼
 Your workspace folder(s)
 ```
 
 1. **Open a folder** in VS Code (a real project workspace).
-2. Open the **WorkspaceMCP** activity bar sidebar.
-3. Complete setup if prompted, then click **I understand, start** (workspace auto-start is opt-in per workspace via `workspacemcp.autoStart`).
+2. Open the **IDEConnect** activity bar sidebar.
+3. Complete setup if prompted, then click **I understand, start** (workspace auto-start is opt-in per workspace via `ideconnect.autoStart`).
 4. Copy the MCP endpoint or client config:
-   - **WorkspaceMCP: Copy MCP Endpoint (with token, for Claude)** — full URL including `access_token` (best for Claude and ChatGPT).
-   - **WorkspaceMCP: Copy MCP Config (for Gemini CLI)** — `mcpServers` JSON snippet (`httpUrl` + `Authorization: Bearer`) for `~/.gemini/settings.json` (or `.gemini/settings.json`).
+   - **IDEConnect: Copy MCP Endpoint (with token, for Claude)** — full URL including `access_token` (best for Claude and ChatGPT).
+   - **IDEConnect: Copy MCP Config (for Gemini CLI)** — `mcpServers` JSON snippet (`httpUrl` + `Authorization: Bearer`) for `~/.gemini/settings.json` (or `.gemini/settings.json`).
    - Or **Copy MCP Endpoint** + **Copy MCP Authentication Token** and combine manually.
 5. In your MCP client:
    - **Claude / ChatGPT (URL-only)**: add a **remote HTTP** connector using **No sign-in / No OAuth** and paste the **full URL with token**.
-   - **Gemini Web (`gemini.google.com`)**: enable a **Public** tunnel (`ngrok` or `Cloudflare`), go to **Connectors → + Custom → Connect to an MCP server**, paste the **MCP Endpoint** (`https://.../mcp`, without token), leave **Client ID / Client secret** empty (or enter any Client ID), click **Next**, and authorize with your WorkspaceMCP token on the OAuth consent page.
+   - **Gemini Web (`gemini.google.com`)**: enable a **Public** tunnel (`ngrok` or `Cloudflare`), go to **Connectors → + Custom → Connect to an MCP server**, paste the **MCP Endpoint** (`https://.../mcp`, without token), leave **Client ID / Client secret** empty (or enter any Client ID), click **Next**, and authorize with your IDEConnect token on the OAuth consent page.
    - **Gemini CLI**: paste the copied JSON into `~/.gemini/settings.json`.
      Step-by-step guides for each client are in [docs/clients/compat.md](docs/clients/compat.md).
 
@@ -56,26 +56,26 @@ Your workspace folder(s)
 
 | Credential                             | Purpose                                                                                             | Storage                                                                                         |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| **WorkspaceMCP MCP token** (`local_…`) | Authenticates every `/mcp` request. Required when `workspacemcp.mcp.requireAuth` is true (default). | VS Code **SecretStorage**                                                                       |
-| **ngrok authtoken** (optional)         | Authenticates the ngrok agent when you enable a public HTTPS tunnel.                                | VS Code **SecretStorage** (command **WorkspaceMCP: Configure ngrok**) or settings/env—see below |
+| **IDEConnect MCP token** (`local_…`) | Authenticates every `/mcp` request. Required when `ideconnect.mcp.requireAuth` is true (default). | VS Code **SecretStorage**                                                                       |
+| **ngrok authtoken** (optional)         | Authenticates the ngrok agent when you enable a public HTTPS tunnel.                                | VS Code **SecretStorage** (command **IDEConnect: Configure ngrok**) or settings/env—see below |
 
-Send the MCP token via **URL query** `access_token=…`, **`Authorization: Bearer`**, or **`X-WorkspaceMCP-Token`**.
+Send the MCP token via **URL query** `access_token=…`, **`Authorization: Bearer`**, or **`X-IDEConnect-Token`**.
 
 Treat the MCP token like a password—especially in URLs (history, logs, screenshots).
 
 ### Public HTTPS tunnels
 
-**Public tunnels are on by default** (`workspacemcp.ngrok.enabled`), so Claude, ChatGPT, Gemini and other web chats can reach WorkspaceMCP. On start it tries **ngrok first** (needs an authtoken), then falls back to a **Cloudflare quick tunnel** (no account needed, needs `cloudflared`), and only uses localhost if both fail, telling you why. Set `workspacemcp.public.provider` to `cloudflare` to prefer Cloudflare, or turn the setting off for localhost-only use.
+**Public tunnels are on by default** (`ideconnect.ngrok.enabled`), so Claude, ChatGPT, Gemini and other web chats can reach IDEConnect. On start it tries **ngrok first** (needs an authtoken), then falls back to a **Cloudflare quick tunnel** (no account needed, needs `cloudflared`), and only uses localhost if both fail, telling you why. Set `ideconnect.public.provider` to `cloudflare` to prefer Cloudflare, or turn the setting off for localhost-only use.
 
 **ngrok (default provider)**
 
-- Set your authtoken via **WorkspaceMCP: Configure ngrok** (recommended—it saves to SecretStorage), setting **`workspacemcp.ngrok.authtoken`**, or `NGROK_AUTHTOKEN` before starting VS Code.
-- **Static URL every time:** reserve a domain in the [ngrok dashboard](https://dashboard.ngrok.com/domains), then set **`workspacemcp.ngrok.domain`** (or `NGROK_DOMAIN`) to e.g. `your-name.ngrok-free.app`. WorkspaceMCP reuses that host on each start. If binding fails (for example another ngrok session already holds the domain), it shows an error rather than silently switching URLs; set **`workspacemcp.ngrok.allowEphemeralFallback`** to `true` only if you prefer a random temporary URL instead (connectors then need to be re-pointed).
+- Set your authtoken via **IDEConnect: Configure ngrok** (recommended—it saves to SecretStorage), setting **`ideconnect.ngrok.authtoken`**, or `NGROK_AUTHTOKEN` before starting VS Code.
+- **Static URL every time:** reserve a domain in the [ngrok dashboard](https://dashboard.ngrok.com/domains), then set **`ideconnect.ngrok.domain`** (or `NGROK_DOMAIN`) to e.g. `your-name.ngrok-free.app`. IDEConnect reuses that host on each start. If binding fails (for example another ngrok session already holds the domain), it shows an error rather than silently switching URLs; set **`ideconnect.ngrok.allowEphemeralFallback`** to `true` only if you prefer a random temporary URL instead (connectors then need to be re-pointed).
 - **Windows, macOS, and Linux:** the published extension ships native ngrok binaries for common platforms (Windows x64/arm64, macOS Intel/Apple Silicon, Linux x64/arm64 glibc and musl). If ngrok still fails on your system, use **Cloudflare quick tunnel** below.
 
 **Cloudflare quick tunnel**
 
-- Set **`workspacemcp.public.provider`** to **`cloudflare`**.
+- Set **`ideconnect.public.provider`** to **`cloudflare`**.
 - **`cloudflared` must be installed on your system** (the extension does not bundle the CLI for quick tunnels).
 
   **Windows**
@@ -90,7 +90,7 @@ Treat the MCP token like a password—especially in URLs (history, logs, screens
   brew install cloudflared
 ```
 
-- After installing, **restart VS Code** so WorkspaceMCP can find `cloudflared` on your PATH (or set **`workspacemcp.cloudflared.path`** to the full executable path).
+- After installing, **restart VS Code** so IDEConnect can find `cloudflared` on your PATH (or set **`ideconnect.cloudflared.path`** to the full executable path).
 
 ---
 
@@ -110,8 +110,8 @@ All tools operate on the **authorized workspace** unless noted. Under the defaul
 | `write_file`            | destructive | Modify existing files (full overwrite).                                         |
 | `edit_file`             | destructive | Replace exact text blocks in an existing file.                                  |
 | `apply_patch`           | destructive | Apply a structured Begin/End Patch across one or more files (including moves).  |
-| `undo_edit`             | destructive | Revert the most recent file or directory modification made by WorkspaceMCP.     |
-| `redo_edit`             | destructive | Re-apply the most recently undone WorkspaceMCP edit.                            |
+| `undo_edit`             | destructive | Revert the most recent file or directory modification made by IDEConnect.     |
+| `redo_edit`             | destructive | Re-apply the most recently undone IDEConnect edit.                            |
 | `glob_files`            | read-only   | Discover workspace files matching a glob pattern.                               |
 | `list_directory`        | read-only   | List files and subdirectories in a workspace folder.                            |
 | `move_file`             | destructive | Move or rename a file (supports binary files).                                  |
@@ -129,7 +129,7 @@ All tools operate on the **authorized workspace** unless noted. Under the defaul
 | `format_file`           | mutating    | Format a workspace file using VS Code's configured formatter.                   |
 | `get_repo_map`          | read-only   | Return a compact, budgeted symbol map across key workspace files.               |
 | `get_workspace_info`    | read-only   | Workspace roots and layout.                                                     |
-| `list_projects`         | read-only   | List open VS Code / Antigravity projects registered with the WorkspaceMCP Hub.  |
+| `list_projects`         | read-only   | List open VS Code / Antigravity projects registered with the IDEConnect Hub.  |
 | `get_active_editor`     | read-only   | Active editor file and selection.                                               |
 
 ### Git (9)
@@ -214,7 +214,7 @@ Limits: neither can stop the remote model thinking or replying. A row is one cha
 - Sensitive files (e.g. `.env`, keys) use read/search/write rules in `sensitivePathDetector`.
 - **Destructive file ops** and **risky commands** use centralized VS Code modals (`PermissionManager`).
 - Command output is **size-limited** and **redacted** for common secret patterns.
-- **Audit log** records operation metadata locally (no file contents)—**WorkspaceMCP: View Audit Log**.
+- **Audit log** records operation metadata locally (no file contents)—**IDEConnect: View Audit Log**.
 
 Details and client-specific connection troubleshooting: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
@@ -224,18 +224,18 @@ Details and client-specific connection troubleshooting: [docs/TROUBLESHOOTING.md
 
 | Command                                                  | Purpose                                                 |
 | -------------------------------------------------------- | ------------------------------------------------------- |
-| WorkspaceMCP: Start / Stop / Restart                     | Control the MCP server (and optional tunnel).           |
-| WorkspaceMCP: Open / Show Connector                      | Open the connector panel.                               |
-| WorkspaceMCP: Copy MCP Endpoint                          | URL without token.                                      |
-| WorkspaceMCP: Copy MCP Endpoint (with token, for Claude) | Full authenticated URL for MCP clients.                 |
-| WorkspaceMCP: Copy MCP Config (for Gemini CLI)           | `mcpServers` JSON config for `~/.gemini/settings.json`. |
-| WorkspaceMCP: Copy MCP Authentication Token              | Token only.                                             |
-| WorkspaceMCP: Regenerate Authentication Token            | Invalidate old clients’ URLs.                           |
-| WorkspaceMCP: Configure ngrok                            | Store ngrok authtoken in SecretStorage.                 |
-| WorkspaceMCP: Open Settings                              | Extension settings.                                     |
-| WorkspaceMCP: View / Clear Audit Log                     | Local operation history.                                |
+| IDEConnect: Start / Stop / Restart                     | Control the MCP server (and optional tunnel).           |
+| IDEConnect: Open / Show Connector                      | Open the connector panel.                               |
+| IDEConnect: Copy MCP Endpoint                          | URL without token.                                      |
+| IDEConnect: Copy MCP Endpoint (with token, for Claude) | Full authenticated URL for MCP clients.                 |
+| IDEConnect: Copy MCP Config (for Gemini CLI)           | `mcpServers` JSON config for `~/.gemini/settings.json`. |
+| IDEConnect: Copy MCP Authentication Token              | Token only.                                             |
+| IDEConnect: Regenerate Authentication Token            | Invalidate old clients’ URLs.                           |
+| IDEConnect: Configure ngrok                            | Store ngrok authtoken in SecretStorage.                 |
+| IDEConnect: Open Settings                              | Extension settings.                                     |
+| IDEConnect: View / Clear Audit Log                     | Local operation history.                                |
 
-Status bar shows **WorkspaceMCP: Local** (localhost) or **Connected** (public tunnel). Click for the status menu.
+Status bar shows **IDEConnect: Local** (localhost) or **Connected** (public tunnel). Click for the status menu.
 
 ---
 
@@ -243,26 +243,26 @@ Status bar shows **WorkspaceMCP: Local** (localhost) or **Connected** (public tu
 
 | Setting                                             | Default | Meaning                                                                               |
 | --------------------------------------------------- | ------- | ------------------------------------------------------------------------------------- |
-| `workspacemcp.mcp.requireAuth`                      | `true`  | Require MCP token on `/mcp`.                                                          |
-| `workspacemcp.autonomy`                             | `workspace-auto` | `workspace-auto` applies file edits and asks before commands, deletes and sensitive files; `ask` asks for every change; `unrestricted` (Turbo) never asks. |
-| `workspacemcp.approvalTimeoutMs`                    | `45000` | How long a prompt waits before it is refused (`0` = wait forever).                    |
-| `workspacemcp.ngrok.enabled`                        | `true`  | Expose MCP via ngrok, falling back to Cloudflare (see `workspacemcp.public.provider`); localhost if both fail. |
-| `workspacemcp.mcp.port`                             | `0`     | Local port (`0` = automatic).                                                         |
-| `workspacemcp.maxReadFileSize` / `maxWriteFileSize` | 5 MiB   | File tool limits.                                                                     |
-| `workspacemcp.execution.defaultCommandTimeoutMs`    | 120000  | Default `run_command` timeout.                                                        |
+| `ideconnect.mcp.requireAuth`                      | `true`  | Require MCP token on `/mcp`.                                                          |
+| `ideconnect.autonomy`                             | `workspace-auto` | `workspace-auto` applies file edits and asks before commands, deletes and sensitive files; `ask` asks for every change; `unrestricted` (Turbo) never asks. |
+| `ideconnect.approvalTimeoutMs`                    | `45000` | How long a prompt waits before it is refused (`0` = wait forever).                    |
+| `ideconnect.ngrok.enabled`                        | `true`  | Expose MCP via ngrok, falling back to Cloudflare (see `ideconnect.public.provider`); localhost if both fail. |
+| `ideconnect.mcp.port`                             | `0`     | Local port (`0` = automatic).                                                         |
+| `ideconnect.maxReadFileSize` / `maxWriteFileSize` | 5 MiB   | File tool limits.                                                                     |
+| `ideconnect.execution.defaultCommandTimeoutMs`    | 120000  | Default `run_command` timeout.                                                        |
 
-**ngrok authtoken:** **WorkspaceMCP: Configure ngrok** (SecretStorage), `workspacemcp.ngrok.authtoken`, or `NGROK_AUTHTOKEN` before launching VS Code.
+**ngrok authtoken:** **IDEConnect: Configure ngrok** (SecretStorage), `ideconnect.ngrok.authtoken`, or `NGROK_AUTHTOKEN` before launching VS Code.
 
-**ngrok static domain:** `workspacemcp.ngrok.domain` or `NGROK_DOMAIN` — same public MCP URL on every start (see [Public HTTPS tunnels](#public-https-tunnels)).
+**ngrok static domain:** `ideconnect.ngrok.domain` or `NGROK_DOMAIN` — same public MCP URL on every start (see [Public HTTPS tunnels](#public-https-tunnels)).
 
-**Cloudflare:** `workspacemcp.public.provider` = `cloudflare`; install `cloudflared` and restart VS Code (see above).
+**Cloudflare:** `ideconnect.public.provider` = `cloudflare`; install `cloudflared` and restart VS Code (see above).
 
 ---
 
 ## Output and support
 
-- **Output** panel → channel **WorkspaceMCP** for connection events (no file contents or tokens).
-- Uninstalling runs cleanup of WorkspaceMCP secrets and related user settings where possible.
+- **Output** panel → channel **IDEConnect** for connection events (no file contents or tokens).
+- Uninstalling runs cleanup of IDEConnect secrets and related user settings where possible.
 - See [docs/SECURITY.md](docs/SECURITY.md), [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md), and [docs/clients/compat.md](docs/clients/compat.md).
 
 ## Tool Profiles

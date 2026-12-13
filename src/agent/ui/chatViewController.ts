@@ -33,7 +33,7 @@ const EARLY_END_MESSAGES: Partial<Record<string, string>> = {
 };
 
 /**
- * Pure, VS Code-independent state controller for the WorkspaceMCP Agent chat webview.
+ * Pure, VS Code-independent state controller for the IDEConnect Agent chat webview.
  */
 export class ChatViewStateController {
   readonly state: ChatViewState = {

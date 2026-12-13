@@ -5,7 +5,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { promisify } from "node:util";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 import { createCheckpoint, listCheckpoints, restoreCheckpoint } from "./checkpoint.js";
 
 const execFileAsync = promisify(execFile);
@@ -20,7 +20,7 @@ test("LB-P2-T04: non-git folder throws NOT_A_GIT_REPO", async () => {
   try {
     await assert.rejects(
       () => createCheckpoint(dir, "test"),
-      (err: unknown) => err instanceof WorkspaceMCPError && err.code === "NOT_A_GIT_REPO",
+      (err: unknown) => err instanceof IDEConnectError && err.code === "NOT_A_GIT_REPO",
     );
   } finally {
     await fs.rm(dir, { recursive: true, force: true });

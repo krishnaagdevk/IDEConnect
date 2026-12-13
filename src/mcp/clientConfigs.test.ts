@@ -18,7 +18,7 @@ describe("clientConfigs", () => {
     const parsed = JSON.parse(buildClaudeCodeMcpConfig({ endpointUrl: url, token }));
     assert.deepEqual(parsed, {
       mcpServers: {
-        workspacemcp: {
+        ideconnect: {
           type: "http",
           url,
           headers: { Authorization: `Bearer ${token}` },
@@ -31,7 +31,7 @@ describe("clientConfigs", () => {
     const withToken = JSON.parse(buildCursorMcpConfig({ endpointUrl: url, token }));
     assert.deepEqual(withToken, {
       mcpServers: {
-        workspacemcp: {
+        ideconnect: {
           url,
           headers: { Authorization: `Bearer ${token}` },
         },
@@ -41,7 +41,7 @@ describe("clientConfigs", () => {
     const withoutToken = JSON.parse(buildCursorMcpConfig({ endpointUrl: url }));
     assert.deepEqual(withoutToken, {
       mcpServers: {
-        workspacemcp: { url },
+        ideconnect: { url },
       },
     });
   });
@@ -50,7 +50,7 @@ describe("clientConfigs", () => {
     const parsed = JSON.parse(buildVsCodeMcpConfig({ endpointUrl: url, token }));
     assert.deepEqual(parsed, {
       servers: {
-        workspacemcp: {
+        ideconnect: {
           type: "http",
           url,
           headers: { Authorization: `Bearer ${token}` },
@@ -64,23 +64,23 @@ describe("clientConfigs", () => {
     assert.equal(
       withToken,
       [
-        "[mcp_servers.workspacemcp]",
+        "[mcp_servers.ideconnect]",
         `url = "${url}"`,
         "",
-        "[mcp_servers.workspacemcp.http_headers]",
+        "[mcp_servers.ideconnect.http_headers]",
         `Authorization = "Bearer ${token}"`,
       ].join("\n"),
     );
 
     const withoutToken = buildCodexMcpConfig({ endpointUrl: url });
-    assert.equal(withoutToken, ["[mcp_servers.workspacemcp]", `url = "${url}"`].join("\n"));
+    assert.equal(withoutToken, ["[mcp_servers.ideconnect]", `url = "${url}"`].join("\n"));
   });
 
   it("builds Kimi CLI ~/.kimi/mcp.json config with httpUrl and Bearer header", () => {
     const parsed = JSON.parse(buildKimiCliMcpConfig({ endpointUrl: url, token }));
     assert.deepEqual(parsed, {
       mcpServers: {
-        workspacemcp: {
+        ideconnect: {
           httpUrl: url,
           headers: { Authorization: `Bearer ${token}` },
         },

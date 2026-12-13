@@ -1,7 +1,7 @@
 import { classifyCommand, type CommandClassification } from "./commandPolicy.js";
 import type { PermissionManager } from "../security/permissionManager.js";
 import { isProjectCheckCommand } from "../security/scriptApprovals.js";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 
 export async function authorizeCommand(
   permissions: PermissionManager,
@@ -11,14 +11,14 @@ export async function authorizeCommand(
   scriptTrustContext?: { root: string; cwd: string },
 ): Promise<CommandClassification> {
   if (permissions.isToolBlocked(toolName)) {
-    throw new WorkspaceMCPError(
+    throw new IDEConnectError(
       "USER_PERMISSION_DENIED",
       "Command execution denied by Configure Permissions.",
     );
   }
   const classification = classifyCommand(command);
   if (classification.risk === "block") {
-    throw new WorkspaceMCPError(
+    throw new IDEConnectError(
       "COMMAND_BLOCKED",
       classification.reason ?? "Command is not allowed.",
     );
@@ -32,7 +32,7 @@ export async function authorizeCommand(
         toolName,
       );
       if (decision === "deny") {
-        throw new WorkspaceMCPError(
+        throw new IDEConnectError(
           "USER_PERMISSION_DENIED",
           "Command execution denied by the user.",
         );
@@ -45,10 +45,7 @@ export async function authorizeCommand(
       : classification.reason;
     const decision = await permissions.requestCommandPermission(command, toolName, reason, shell);
     if (decision === "deny") {
-      throw new WorkspaceMCPError(
-        "USER_PERMISSION_DENIED",
-        "Command execution denied by the user.",
-      );
+      throw new IDEConnectError("USER_PERMISSION_DENIED", "Command execution denied by the user.");
     }
   }
   return classification;

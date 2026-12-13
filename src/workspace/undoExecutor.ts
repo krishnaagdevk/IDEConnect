@@ -1,6 +1,6 @@
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 import { contentSha256 } from "../filesystem/contentHash.js";
 import type { SecurityEngine } from "../security/securityEngine.js";
 import type { WorkspaceFilesystem } from "./filesystem.js";
@@ -71,7 +71,7 @@ export async function revertEditBatch(
       const abs = resolved.fs.absolutePathForRelative(resolved.relativePath);
       const currentBuf = await fsp.readFile(abs).catch(() => undefined);
       if (currentBuf !== undefined && contentSha256(currentBuf) !== snap.expectedHashAfter) {
-        throw new WorkspaceMCPError(
+        throw new IDEConnectError(
           "FILE_CHANGED_DURING_APPROVAL",
           `Cannot undo ${resolved.displayPath}: file was modified after the AI edit.`,
         );
@@ -184,7 +184,7 @@ export async function revertEditBatch(
       if (snap.expectedHashAfter && currentBuf !== undefined) {
         const currentHash = contentSha256(currentBuf);
         if (currentHash !== snap.expectedHashAfter) {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "FILE_CHANGED_DURING_APPROVAL",
             `Cannot undo ${resolved.displayPath}: file was modified after the AI edit.`,
           );
@@ -230,7 +230,7 @@ export async function revertEditBatch(
       const abs = resolved.fs.absolutePathForRelative(resolved.relativePath);
       const currentBuf = await fsp.readFile(abs);
       if (snap.expectedHashAfter && contentSha256(currentBuf) !== snap.expectedHashAfter) {
-        throw new WorkspaceMCPError(
+        throw new IDEConnectError(
           "FILE_CHANGED_DURING_APPROVAL",
           `Cannot undo ${resolved.displayPath}: file was modified after the AI edit.`,
         );

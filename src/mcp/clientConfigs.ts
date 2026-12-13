@@ -25,42 +25,42 @@ export const CLIENT_CONFIG_META: Record<McpClientConfigTarget, ClientConfigMeta>
     target: "gemini",
     label: "Gemini CLI",
     targetFile: "~/.gemini/settings.json",
-    commandId: "workspacemcp.copyGeminiConfig",
+    commandId: "ideconnect.copyGeminiConfig",
   },
   claudeCode: {
     target: "claudeCode",
     label: "Claude Code",
     targetFile: ".mcp.json",
-    commandId: "workspacemcp.copyClaudeCodeConfig",
+    commandId: "ideconnect.copyClaudeCodeConfig",
   },
   cursor: {
     target: "cursor",
     label: "Cursor",
     targetFile: ".cursor/mcp.json",
-    commandId: "workspacemcp.copyCursorConfig",
+    commandId: "ideconnect.copyCursorConfig",
   },
   vscode: {
     target: "vscode",
     label: "VS Code",
     targetFile: ".vscode/mcp.json",
-    commandId: "workspacemcp.copyVsCodeConfig",
+    commandId: "ideconnect.copyVsCodeConfig",
   },
   codex: {
     target: "codex",
     label: "Codex",
     targetFile: "~/.codex/config.toml",
-    commandId: "workspacemcp.copyCodexConfig",
+    commandId: "ideconnect.copyCodexConfig",
   },
   kimi: {
     target: "kimi",
     label: "Kimi CLI",
     targetFile: "~/.kimi/mcp.json",
-    commandId: "workspacemcp.copyKimiConfig",
+    commandId: "ideconnect.copyKimiConfig",
   },
 };
 
 function normalizeServerName(serverName?: string): string {
-  return serverName?.trim() || "workspacemcp";
+  return serverName?.trim() || "ideconnect";
 }
 
 function authHeaders(token?: string): Record<string, string> | undefined {
@@ -105,12 +105,12 @@ export function buildGeminiCliMcpConfig(options: ClientMcpConfigOptions): string
   return JSON.stringify({ mcpServers: { [serverName]: serverEntry } }, null, 2);
 }
 
-/** Builds a concise GEMINI.md instruction file for efficient WorkspaceMCP usage. */
+/** Builds a concise GEMINI.md instruction file for efficient IDEConnect usage. */
 export function buildGeminiMdTemplate(): string {
   return [
-    "# WorkspaceMCP Workspace Rules",
+    "# IDEConnect Workspace Rules",
     "",
-    "When working in this workspace via WorkspaceMCP MCP:",
+    "When working in this workspace via IDEConnect MCP:",
     "- Batch multi-file reads with `read_files` instead of calling `read_file` repeatedly.",
     "- Prefer `edit_file` with `edits[]` (or `apply_patch`) over `write_file` for existing files.",
     "- Use `start_process` and `wait_for_process_output` for dev servers or long-running jobs; do not poll in a loop.",
@@ -221,11 +221,11 @@ export interface AiSetupPromptOptions {
 
 /**
  * Builds a starter prompt that users can paste into ChatGPT, Claude, Gemini,
- * or Kimi after adding the WorkspaceMCP connector. Contains no credentials.
+ * or Kimi after adding the IDEConnect connector. Contains no credentials.
  */
 export function buildAiSetupPrompt(options: AiSetupPromptOptions): string {
   const lines: string[] = [
-    "Connect to my WorkspaceMCP MCP server using the details below:",
+    "Connect to my IDEConnect MCP server using the details below:",
     "",
     "## MCP Connection Details",
     "- **Transport:** Streamable HTTP (`POST` JSON-RPC 2.0, stateless)",

@@ -5,7 +5,7 @@ export function formatNgrokLoadError(cause: unknown): string {
   if (lower.includes("reading 'header'") || lower.includes("reading 'forward'")) {
     return (
       "ngrok native module failed to load in this editor (common on Linux if platform binaries are missing). " +
-      "Update WorkspaceMCP to the latest version, or use Cloudflare quick tunnel (workspacemcp.public.provider = cloudflare). " +
+      "Update IDEConnect to the latest version, or use Cloudflare quick tunnel (ideconnect.public.provider = cloudflare). " +
       `Detail: ${raw}`
     );
   }
@@ -16,7 +16,7 @@ export function formatNgrokLoadError(cause: unknown): string {
   ) {
     return (
       "ngrok platform binary for this OS is missing from the extension install. " +
-      "Reinstall WorkspaceMCP from the Marketplace or VSIX built with cross-platform ngrok packages. " +
+      "Reinstall IDEConnect from the Marketplace or VSIX built with cross-platform ngrok packages. " +
       `Detail: ${raw}`
     );
   }

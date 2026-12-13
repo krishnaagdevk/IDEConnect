@@ -72,7 +72,7 @@ export function formatApprovalSummary(input: ApprovalSummaryInput): ApprovalSumm
     what = "delete";
     const countSuffix = input.fileCount !== undefined ? ` (${input.fileCount} files)` : "";
     riskReason = input.hasUndoSnapshot
-      ? "WorkspaceMCP keeps a copy you can restore."
+      ? "IDEConnect keeps a copy you can restore."
       : "This permanently removes files from disk.";
     const headline = `${who} wants to ${what} ${input.target}${countSuffix}. Risk: ${input.risk}. ${riskReason}`;
     return {

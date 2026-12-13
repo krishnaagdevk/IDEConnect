@@ -35,7 +35,7 @@ async function startMockWindowServer(label: string): Promise<{
       JSON.stringify({
         window: label,
         url: req.url,
-        hubSecretSeen: Boolean(req.headers["x-workspacemcp-hub-secret"]),
+        hubSecretSeen: Boolean(req.headers["x-ideconnect-hub-secret"]),
         body: Buffer.concat(chunks).toString("utf8"),
       }),
     );
@@ -50,7 +50,7 @@ async function startMockWindowServer(label: string): Promise<{
   };
 }
 
-describe("WorkspaceMCP Hub Server", () => {
+describe("IDEConnect Hub Server", () => {
   it("routes single /mcp by JSON-RPC project arg, enforces auth, handles locked /p/<slug>/mcp, and prunes dead windows", async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "lb-hub-test-"));
     const winA = await startMockWindowServer("window-a");
@@ -81,7 +81,7 @@ describe("WorkspaceMCP Hub Server", () => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "X-WorkspaceMCP-Hub-Secret": hub.hubSecret,
+            "X-IDEConnect-Hub-Secret": hub.hubSecret,
           },
           body: JSON.stringify({
             slug,

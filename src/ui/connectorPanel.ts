@@ -67,8 +67,8 @@ export interface ConnectorPanelState {
 export { formatFriendlyError, type FriendlyError };
 
 const PUBLIC_DIR = "public";
-const BRAND_PNG = "workspacemcp.png";
-const BRAND_ICO = "workspacemcp.ico";
+const BRAND_PNG = "ideconnect.png";
+const BRAND_ICO = "ideconnect.ico";
 
 function brandLogoImgMarkup(logoUri: string): string {
   return `<img class="brand-logo" src="${escapeHtml(logoUri)}" width="22" height="22" alt="" aria-hidden="true" />`;
@@ -108,7 +108,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
   private contextSub: { dispose(): void } | undefined;
   private renderDebounceTimer: ReturnType<typeof setTimeout> | undefined;
 
-  readonly viewType = "workspacemcp.sidebar";
+  readonly viewType = "ideconnect.sidebar";
 
   setLifecycleHandlers(handlers: {
     ensureBoot: () => Promise<void>;
@@ -255,7 +255,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
 
   private taskView(mcpRunning: boolean, context: ProjectContext | undefined): TaskView {
     const contextEnabled = vscode.workspace
-      .getConfiguration("workspacemcp")
+      .getConfiguration("ideconnect")
       .get<boolean>("contextEnabled", true);
     return { mcpRunning, contextEnabled, context, now: Date.now() };
   }
@@ -313,7 +313,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
   /** Sidebar open / visible: welcome until onboarding Continue; then dashboard. */
   syncSidebarViewStep(context: vscode.ExtensionContext): void {
     const hasCompletedSetup = context.globalState.get<boolean>(
-      "workspacemcp.hasCompletedSetup",
+      "ideconnect.hasCompletedSetup",
       false,
     );
     if (!hasCompletedSetup) {
@@ -344,7 +344,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
     this.bindContext(context, connectionService);
 
     const hasCompletedSetup = context.globalState.get<boolean>(
-      "workspacemcp.hasCompletedSetup",
+      "ideconnect.hasCompletedSetup",
       false,
     );
     if (initialStep) {
@@ -360,8 +360,8 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
     }
 
     this.panel = vscode.window.createWebviewPanel(
-      "workspacemcpConnector",
-      "WorkspaceMCP",
+      "ideconnectConnector",
+      "IDEConnect",
       vscode.ViewColumn.One,
       {
         enableScripts: true,
@@ -456,7 +456,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
         const ngrokDomain =
           typeof message.ngrokDomain === "string" ? message.ngrokDomain.trim() : "";
 
-        const config = vscode.workspace.getConfiguration("workspacemcp");
+        const config = vscode.workspace.getConfiguration("ideconnect");
 
         // Save connection mode preference
         await config.update("ngrok.enabled", mode === "public", vscode.ConfigurationTarget.Global);
@@ -477,7 +477,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
         }
 
         // Mark setup complete
-        await this.context.globalState.update("workspacemcp.hasCompletedSetup", true);
+        await this.context.globalState.update("ideconnect.hasCompletedSetup", true);
 
         // Switch to running view and start/restart connection
         this.currentStep = "running";
@@ -564,7 +564,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       case "openSettings":
         await vscode.commands.executeCommand(
           "workbench.action.openSettings",
-          "@ext:krishnaagarwal.workspacemcp",
+          "@ext:krishnaagarwal.ideconnect",
         );
         break;
 
@@ -596,7 +596,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       }
 
       case "reviewChanges":
-        await vscode.commands.executeCommand("workspacemcp.reviewChanges");
+        await vscode.commands.executeCommand("ideconnect.reviewChanges");
         break;
 
       case "testConnection":
@@ -648,15 +648,15 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       }
 
       case "recover":
-        await vscode.commands.executeCommand("workspacemcp.recover");
+        await vscode.commands.executeCommand("ideconnect.recover");
         break;
 
       case "sendProblemsToChat":
-        await vscode.commands.executeCommand("workspacemcp.sendProblemsToChat");
+        await vscode.commands.executeCommand("ideconnect.sendProblemsToChat");
         break;
 
       case "sendTerminalToChat":
-        await vscode.commands.executeCommand("workspacemcp.sendTerminalToChat");
+        await vscode.commands.executeCommand("ideconnect.sendTerminalToChat");
         break;
 
       case "toggleTurboMode":
@@ -680,27 +680,27 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
         break;
 
       case "copyAuthToken":
-        await vscode.commands.executeCommand("workspacemcp.copyAuthToken");
+        await vscode.commands.executeCommand("ideconnect.copyAuthToken");
         break;
 
       case "manageTokens":
-        await vscode.commands.executeCommand("workspacemcp.manageTokens");
+        await vscode.commands.executeCommand("ideconnect.manageTokens");
         break;
 
       case "setupWizard":
-        await vscode.commands.executeCommand("workspacemcp.setupWizard");
+        await vscode.commands.executeCommand("ideconnect.setupWizard");
         break;
 
       case "viewAuditLog":
-        await vscode.commands.executeCommand("workspacemcp.viewAuditLog");
+        await vscode.commands.executeCommand("ideconnect.viewAuditLog");
         break;
 
       case "copyAgentInstructions":
-        await vscode.commands.executeCommand("workspacemcp.copyAgentInstructions");
+        await vscode.commands.executeCommand("ideconnect.copyAgentInstructions");
         break;
 
       case "showFileHistory":
-        await vscode.commands.executeCommand("workspacemcp.history.showForFile");
+        await vscode.commands.executeCommand("ideconnect.history.showForFile");
         break;
 
       case "createCheckpointUi": {
@@ -756,7 +756,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       }
 
       case "continueInAnotherChat": {
-        await vscode.commands.executeCommand("workspacemcp.copyHandoffPrompt");
+        await vscode.commands.executeCommand("ideconnect.copyHandoffPrompt");
         break;
       }
 
@@ -801,10 +801,10 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
         break;
 
       case "changePort": {
-        const config = vscode.workspace.getConfiguration("workspacemcp");
+        const config = vscode.workspace.getConfiguration("ideconnect");
         const currentPort = config.get<number>("mcp.port", 0);
         const input = await vscode.window.showInputBox({
-          title: "WorkspaceMCP MCP Port",
+          title: "IDEConnect MCP Port",
           prompt:
             "Enter a port number for the local MCP server (0 = pick a free port automatically)",
           value: currentPort === 0 ? "" : String(currentPort),
@@ -840,7 +840,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
     }
 
     const state = this.connectionService.getPanelState();
-    const config = vscode.workspace.getConfiguration("workspacemcp");
+    const config = vscode.workspace.getConfiguration("ideconnect");
     const ngrokEnabled = config.get<boolean>("ngrok.enabled", true);
     const publicProvider = config.get<PublicTunnelProvider>("public.provider", "ngrok");
     const ngrokDomain = config.get<string>("ngrok.domain", "");
@@ -866,7 +866,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       ? maskSecretPreview(resolvedNgrokToken)
       : undefined;
     const hasCompletedSetup = this.context.globalState.get<boolean>(
-      "workspacemcp.hasCompletedSetup",
+      "ideconnect.hasCompletedSetup",
       false,
     );
 
@@ -1013,7 +1013,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webviewCspSource}; style-src 'unsafe-inline'; script-src 'nonce-${scriptNonce}';" />
-  <title>WorkspaceMCP</title>
+  <title>IDEConnect</title>
   <style>
 ${CONNECTOR_PANEL_CSS}
   </style>
@@ -1360,7 +1360,7 @@ ${CONNECTOR_PANEL_CSS}
             ${brandLogoLargeMarkup(logoUri)}
             <span class="logo-live-dot" aria-hidden="true"></span>
           </div>
-          <h1 class="welcome-title">WorkspaceMCP</h1>
+          <h1 class="welcome-title">IDEConnect</h1>
         </div>
         <p class="welcome-lead">
           Connect your local codebase through <span class="text-accent">MCP</span> to online web-based AI agents.
@@ -1417,10 +1417,10 @@ ${CONNECTOR_PANEL_CSS}
       <div class="header-row">
         <div class="brand-title">
           ${brandLogoImgMarkup(data.logoUri)}
-          <h1>WorkspaceMCP</h1>
+          <h1>IDEConnect</h1>
         </div>
       </div>
-      <p class="tagline">How do you want WorkspaceMCP to connect?</p>
+      <p class="tagline">How do you want IDEConnect to connect?</p>
 
       <div class="option-group" role="radiogroup" aria-label="Connection options">
         <div
@@ -1457,7 +1457,7 @@ ${CONNECTOR_PANEL_CSS}
               <span class="option-title">Public connection (ngrok / Cloudflare)</span>
               <span class="badge-recommended">Recommended</span>
             </div>
-            <p class="option-desc">Expose WorkspaceMCP through an HTTPS tunnel, available to web agents.</p>
+            <p class="option-desc">Expose IDEConnect through an HTTPS tunnel, available to web agents.</p>
           </div>
         </div>
       </div>
@@ -1542,7 +1542,7 @@ ${CONNECTOR_PANEL_CSS}
             <div class="guide-title">Cloudflare Quick Tunnel setup</div>
             <ol class="guide-steps">
               <li>Install <strong>cloudflared</strong>: <code>winget install --id Cloudflare.cloudflared</code> (Windows) or <code>brew install cloudflared</code> (macOS).</li>
-              <li>Restart VS Code so <code>cloudflared</code> is on PATH (or set <strong>workspacemcp.cloudflared.path</strong> in Settings).</li>
+              <li>Restart VS Code so <code>cloudflared</code> is on PATH (or set <strong>ideconnect.cloudflared.path</strong> in Settings).</li>
               <li>Click <strong>Continue</strong> to get a temporary <code>trycloudflare.com</code> HTTPS URL (no account needed).</li>
             </ol>
           </div>
@@ -1663,7 +1663,7 @@ ${CONNECTOR_PANEL_CSS}
         <div class="header-row with-status">
           <div class="brand-title">
             ${brandLogoImgMarkup(data.logoUri)}
-            <h1>WorkspaceMCP</h1>
+            <h1>IDEConnect</h1>
           </div>
           <div class="header-actions">
             <span class="status-pill ${pillClass}" aria-live="polite" aria-label="Status: ${statusText}"><span class="status-dot ${statusClass}"></span><span class="status-text">${statusText}</span></span>
@@ -1675,7 +1675,7 @@ ${CONNECTOR_PANEL_CSS}
             }
           </div>
         </div>
-        <div class="tab-bar" role="tablist" aria-label="WorkspaceMCP sections">
+        <div class="tab-bar" role="tablist" aria-label="IDEConnect sections">
           <button class="tab-btn active" role="tab" aria-selected="true" data-action="switchTab" data-tab="connect">Connect</button>
           <button class="tab-btn" role="tab" aria-selected="false" data-action="switchTab" data-tab="task">Task${projectContext.todos.length > 0 ? `<span class="tab-badge">${projectContext.todos.length}</span>` : ""}</button>
           <button class="tab-btn" role="tab" aria-selected="false" data-action="switchTab" data-tab="projects">Projects${projectCount > 0 ? `<span class="tab-badge">${projectCount}</span>` : ""}</button>

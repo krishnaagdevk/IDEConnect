@@ -114,7 +114,7 @@ test("task card empty, disabled, error, stopped and stale-check states", () => {
   assert.match(empty, /Checks: Not run/);
   assert.match(renderTaskCard(view({ contextEnabled: false })), /turned off in settings/);
   assert.match(renderTaskCard(view({ context: undefined })), /Could not read/);
-  assert.match(renderTaskCard(view({ mcpRunning: false })), /Start WorkspaceMCP/);
+  assert.match(renderTaskCard(view({ mcpRunning: false })), /Start IDEConnect/);
   const stale = taskContext({
     lastCheck: { success: true, timestamp: new Date(5_000).toISOString() },
   });

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import * as vscode from "vscode";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 import { throwIfDeadlineAborted } from "../core/deadline.js";
 import { withDeadline } from "../core/deadline.js";
 import { contentSha256 } from "../filesystem/contentHash.js";
@@ -99,7 +99,7 @@ async function resolveUriForWorkspacePath(
   if (classification.requiresReadPrompt) {
     const decision = await ctx.permissions.requestReadPermission(resolved.displayPath);
     if (decision === "deny") {
-      throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Access denied by the user.");
+      throw new IDEConnectError("USER_PERMISSION_DENIED", "Access denied by the user.");
     }
   }
   return {
@@ -296,7 +296,7 @@ export function registerLspTools(server: McpServer, ctx: ToolHandlersContext): v
             new_name,
           );
           if (!edit || edit.size === 0) {
-            throw new WorkspaceMCPError(
+            throw new IDEConnectError(
               "OPERATION_NOT_SUPPORTED",
               "Language server returned no rename edits for this symbol.",
             );
@@ -315,7 +315,7 @@ export function registerLspTools(server: McpServer, ctx: ToolHandlersContext): v
           for (const [targetUri, textEdits] of entries) {
             const rel = toWorkspaceRelative(ctx, targetUri.fsPath);
             if (!rel) {
-              throw new WorkspaceMCPError(
+              throw new IDEConnectError(
                 "PATH_OUTSIDE_WORKSPACE",
                 `Rename edit targets file outside workspace: ${targetUri.fsPath}`,
               );
@@ -331,7 +331,7 @@ export function registerLspTools(server: McpServer, ctx: ToolHandlersContext): v
               "lsp_rename",
             );
             if (decision === "deny") {
-              throw new WorkspaceMCPError("USER_PERMISSION_DENIED", `Rename denied for ${rel}.`);
+              throw new IDEConnectError("USER_PERMISSION_DENIED", `Rename denied for ${rel}.`);
             }
             docsToSave.push(doc);
             filesEdited.push(rel);
@@ -342,7 +342,7 @@ export function registerLspTools(server: McpServer, ctx: ToolHandlersContext): v
           throwIfDeadlineAborted();
           const applied = await vscode.workspace.applyEdit(edit);
           if (!applied) {
-            throw new WorkspaceMCPError(
+            throw new IDEConnectError(
               "OPERATION_NOT_SUPPORTED",
               "VS Code failed to apply rename edits.",
             );
@@ -396,7 +396,7 @@ export function registerLspTools(server: McpServer, ctx: ToolHandlersContext): v
           Array<vscode.DocumentSymbol | vscode.SymbolInformation>
         >("vscode.executeDocumentSymbolProvider", uri);
         if (!raw || raw.length === 0) {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "OPERATION_NOT_SUPPORTED",
             `No language server symbols available for '${resolved.displayPath}'.`,
           );
@@ -411,11 +411,11 @@ export function registerLspTools(server: McpServer, ctx: ToolHandlersContext): v
         }));
         const picked = selectSymbolForReplacement(symbols, symbol_name, kind);
         if (!picked.ok) {
-          throw new WorkspaceMCPError("INVALID_ARGUMENT", picked.error);
+          throw new IDEConnectError("INVALID_ARGUMENT", picked.error);
         }
         const snapshot = await resolved.fs.readFileIfExists(resolved.relativePath);
         if (snapshot === undefined) {
-          throw new WorkspaceMCPError("FILE_NOT_FOUND", `File not found: ${resolved.displayPath}`);
+          throw new IDEConnectError("FILE_NOT_FOUND", `File not found: ${resolved.displayPath}`);
         }
         const { newContent } = applyReplaceRange(
           snapshot,
@@ -431,10 +431,7 @@ export function registerLspTools(server: McpServer, ctx: ToolHandlersContext): v
           "replace_symbol",
         );
         if (decision === "deny") {
-          throw new WorkspaceMCPError(
-            "USER_PERMISSION_DENIED",
-            "Replace symbol denied by the user.",
-          );
+          throw new IDEConnectError("USER_PERMISSION_DENIED", "Replace symbol denied by the user.");
         }
         const usedEditor = await applyContentThroughEditorIfOpen(absPath, newContent, snapshot);
         if (!usedEditor) {
@@ -515,7 +512,7 @@ export function registerLspTools(server: McpServer, ctx: ToolHandlersContext): v
           "format_file",
         );
         if (decision === "deny") {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "USER_PERMISSION_DENIED",
             `Formatting denied for ${displayPath}.`,
           );
@@ -526,7 +523,7 @@ export function registerLspTools(server: McpServer, ctx: ToolHandlersContext): v
         throwIfDeadlineAborted();
         const applied = await vscode.workspace.applyEdit(wsEdit);
         if (!applied) {
-          throw new WorkspaceMCPError(
+          throw new IDEConnectError(
             "OPERATION_NOT_SUPPORTED",
             "VS Code failed to apply formatting edits.",
           );

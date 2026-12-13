@@ -117,10 +117,10 @@ export function setCorsHeaders(
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, Accept, Mcp-Session-Id, mcp-session-id, Authorization, X-WorkspaceMCP-Token, X-Localbridge-Token, X-Repobridge-Token, X-WorkspaceMCP-Session",
+    "Content-Type, Accept, Mcp-Session-Id, mcp-session-id, Authorization, X-IDEConnect-Token, X-Localbridge-Token, X-Repobridge-Token, X-IDEConnect-Session",
   );
   res.setHeader(
     "Access-Control-Expose-Headers",
-    "Mcp-Session-Id, mcp-session-id, X-WorkspaceMCP-Session",
+    "Mcp-Session-Id, mcp-session-id, X-IDEConnect-Session",
   );
 }

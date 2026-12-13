@@ -1,4 +1,4 @@
-# WorkspaceMCP – audit results and backlog
+# IDEConnect – audit results and backlog
 
 Audit date: 2026-12-11. Baseline: `tsc` clean, 234 tests passing, lint had 3 errors + 4 warnings.
 
@@ -25,7 +25,7 @@ New tests: git-branch / `--out` policy cases, refresh with wrong `client_id`, `.
 3. **`mcp.allowPrimaryTokenInUrl` defaults to `true`**: the master token in a URL leaks into proxy logs, browser history, referrers. Prefer default `false` and per-client URL tokens (already supported).
 
 ### Hygiene
-4. `package.json`: `homepage` is empty, `workspacemcp` keyword is duplicated, README has an empty link `[](<>)` under "Product site".
+4. `package.json`: `homepage` is empty, `ideconnect` keyword is duplicated, README has an empty link `[](<>)` under "Product site".
 5. Repo root contains `local-bridge-landing-page.zip`, and `.vscodeignore` references a differently named zip. Remove/ignore it. Add `evals/**` to `.vscodeignore`.
 6. 154 files show as modified mostly from LF/CRLF churn. Add `.gitattributes` (`* text=auto eol=lf`) and commit once so diffs become readable.
 7. `pnpm-lock.yaml` deleted but README/CI may still mention pnpm; keep one package manager.
@@ -68,7 +68,7 @@ New in the same pass (several chats working in parallel, connection reliability,
 - Per-chat identity, grants, read-before-edit tracking and undo; per-file write lock.
 - Tunnel restart uses the running provider; public URL changes are detected, audited and shown in the sidebar.
 - Hub failed-auth limiter no longer trusts spoofable forwarded headers.
-- Turbo ON status bar item, optional auto-off (`workspacemcp.turbo.autoOffMinutes`).
+- Turbo ON status bar item, optional auto-off (`ideconnect.turbo.autoOffMinutes`).
 - Sidebar: connected chats, health, URL-changed alert, Send Problems / Send Terminal, Recover.
 - One approval dialog format (what, target, risk, Allow / Allow for session / Deny).
 

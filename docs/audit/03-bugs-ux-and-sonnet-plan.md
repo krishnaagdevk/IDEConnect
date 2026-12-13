@@ -1,4 +1,4 @@
-# WorkspaceMCP: bugs, UI/UX fixes, and phased plan for Claude Sonnet
+# IDEConnect: bugs, UI/UX fixes, and phased plan for Claude Sonnet
 
 Date: 2026-12-11. Baseline: `tsc` clean, `eslint` clean, 266 tests passing.
 
@@ -164,7 +164,7 @@ Acceptance: a unit test for the shared fallback function using fake providers; a
 
 Do these in this order. Each item is one commit.
 
-1. **Turbo status bar item (D1, UX 2).** Show it whenever `isTurboMode()` is true, and refresh it on config change. Add the optional setting `workspacemcp.turbo.autoOffMinutes` (default 0 = never). If set, start a timer when Turbo turns on, show the countdown, and toggle Turbo off when it ends.
+1. **Turbo status bar item (D1, UX 2).** Show it whenever `isTurboMode()` is true, and refresh it on config change. Add the optional setting `ideconnect.turbo.autoOffMinutes` (default 0 = never). If set, start a timer when Turbo turns on, show the countdown, and toggle Turbo off when it ends.
 2. **Connected-clients card (UX 1, 7).** Read from the Phase 1 `activeClients` data and refresh every 5 seconds while the panel is visible.
 3. **URL-changed badge (UX 3).** Wire the Phase 2 state into the panel.
 4. **Health panel (UX 4).** A new panel section with tunnel provider and state, URL, tool counts, last error, failed-auth count and clients.

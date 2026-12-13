@@ -12,13 +12,12 @@ export function turboIndicator(on: boolean, remainingMs?: number): TurboIndicato
     const mins = Math.max(1, Math.ceil(remainingMs / 60_000));
     return {
       text: `$(zap) Turbo ON · ${mins}m`,
-      tooltip: `WorkspaceMCP Turbo Mode: no approval prompts. Turns off automatically in ~${mins} min. Click to turn it off.`,
+      tooltip: `IDEConnect Turbo Mode: no approval prompts. Turns off automatically in ~${mins} min. Click to turn it off.`,
     };
   }
   return {
     text: "$(zap) Turbo ON",
-    tooltip:
-      "WorkspaceMCP Turbo Mode: AI chats run without approval prompts. Click to turn it off.",
+    tooltip: "IDEConnect Turbo Mode: AI chats run without approval prompts. Click to turn it off.",
   };
 }
 
@@ -27,7 +26,7 @@ export function turboOffLevel(saved: string | undefined): "ask" | "workspace-aut
   return saved === "ask" ? "ask" : "workspace-auto";
 }
 
-/** One-time notice for users who set up WorkspaceMCP back when the default was "no prompts". */
+/** One-time notice for users who set up IDEConnect back when the default was "no prompts". */
 export function shouldShowAutonomyNotice(s: {
   explicitlySet: boolean;
   legacyTurbo: boolean;

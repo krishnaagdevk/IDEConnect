@@ -10,7 +10,7 @@ describe("WorkspaceFilesystem", () => {
   let fsApi: WorkspaceFilesystem;
 
   before(async () => {
-    tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), "workspacemcp-test-"));
+    tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), "ideconnect-test-"));
     await fs.writeFile(path.join(tmpRoot, "hello.js"), 'return "Hello";', "utf8");
     await fs.mkdir(path.join(tmpRoot, "src"), { recursive: true });
     fsApi = await WorkspaceFilesystem.create(tmpRoot);

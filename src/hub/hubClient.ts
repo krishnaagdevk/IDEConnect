@@ -62,7 +62,7 @@ export function computeHubConfigHash(
 async function probeHubHealth(port: number, hubSecret?: string): Promise<boolean> {
   try {
     const res = await fetch(`http://127.0.0.1:${port}/healthz`, {
-      headers: hubSecret ? { "x-workspacemcp-hub-secret": hubSecret } : undefined,
+      headers: hubSecret ? { "x-ideconnect-hub-secret": hubSecret } : undefined,
       signal: AbortSignal.timeout(1_500),
     });
     if (!res.ok) {
@@ -94,7 +94,7 @@ export async function syncHubAuth(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-workspacemcp-hub-secret": hubSecret,
+        "x-ideconnect-hub-secret": hubSecret,
       },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(3_000),
@@ -191,7 +191,7 @@ export async function ensureHubRunning(options: EnsureHubOptions): Promise<HubCo
       try {
         await fetch(`http://127.0.0.1:${existingReg.hub.port}/_hub/shutdown`, {
           method: "POST",
-          headers: { "x-workspacemcp-hub-secret": hubSecret },
+          headers: { "x-ideconnect-hub-secret": hubSecret },
           signal: AbortSignal.timeout(2_000),
         });
       } catch {
@@ -248,7 +248,7 @@ export async function ensureHubRunning(options: EnsureHubOptions): Promise<HubCo
     stdio: ["ignore", logFd, logFd],
     env: {
       ...process.env,
-      WORKSPACEMCP_HUB_CONFIG_PATH: daemonConfigPath,
+      IDECONNECT_HUB_CONFIG_PATH: daemonConfigPath,
       // process.execPath is the editor binary; make sure it runs the script as plain Node.
       ELECTRON_RUN_AS_NODE: "1",
     },
@@ -273,7 +273,7 @@ export async function ensureHubRunning(options: EnsureHubOptions): Promise<HubCo
   if (!started) {
     const tail = await readLogTail(baseDir);
     throw new Error(
-      `WorkspaceMCP Hub failed to start within timeout${tail ? ` (daemon log: ${tail})` : ""}.`,
+      `IDEConnect Hub failed to start within timeout${tail ? ` (daemon log: ${tail})` : ""}.`,
     );
   }
 
@@ -305,7 +305,7 @@ export async function registerWindowWithHub(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-WorkspaceMCP-Hub-Secret": hub.hubSecret,
+      "X-IDEConnect-Hub-Secret": hub.hubSecret,
     },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(5_000),
@@ -334,7 +334,7 @@ export async function sendHubHeartbeat(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-WorkspaceMCP-Hub-Secret": hub.hubSecret,
+        "X-IDEConnect-Hub-Secret": hub.hubSecret,
       },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(2_000),
@@ -358,7 +358,7 @@ export async function setHubProjectExposure(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-WorkspaceMCP-Hub-Secret": hub.hubSecret,
+      "X-IDEConnect-Hub-Secret": hub.hubSecret,
     },
     body: JSON.stringify({ slug, exposed }),
     signal: AbortSignal.timeout(2_000),
@@ -374,7 +374,7 @@ export async function unregisterWindowFromHub(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-WorkspaceMCP-Hub-Secret": hub.hubSecret,
+      "X-IDEConnect-Hub-Secret": hub.hubSecret,
     },
     body: JSON.stringify({ slug, pid }),
     signal: AbortSignal.timeout(2_000),
@@ -386,7 +386,7 @@ export async function notifyHubWindowFocus(hub: HubConnectionInfo, slug: string)
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-WorkspaceMCP-Hub-Secret": hub.hubSecret,
+      "X-IDEConnect-Hub-Secret": hub.hubSecret,
     },
     body: JSON.stringify({ slug }),
     signal: AbortSignal.timeout(1_500),

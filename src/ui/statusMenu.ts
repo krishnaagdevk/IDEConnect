@@ -23,7 +23,7 @@ export async function showStatusMenu(connectionService: ConnectionService): Prom
   // Status indicator item
   if (isRunning) {
     items.push({
-      label: `$(pass-filled) WorkspaceMCP: Running`,
+      label: `$(pass-filled) IDEConnect: Running`,
       description: isPublic
         ? providerLabel
           ? `Public (${providerLabel})`
@@ -38,15 +38,15 @@ export async function showStatusMenu(connectionService: ConnectionService): Prom
     });
   } else if (state.error) {
     items.push({
-      label: `$(error) WorkspaceMCP: Error`,
+      label: `$(error) IDEConnect: Error`,
       description: "Failed to start",
       detail: state.error,
       action: () => connectionService.showConnectorPanel(),
     });
   } else {
     items.push({
-      label: `$(circle-slash) WorkspaceMCP: Stopped`,
-      detail: "WorkspaceMCP is not currently running",
+      label: `$(circle-slash) IDEConnect: Stopped`,
+      detail: "IDEConnect is not currently running",
       action: () => connectionService.start(),
     });
   }
@@ -60,7 +60,7 @@ export async function showStatusMenu(connectionService: ConnectionService): Prom
   items.push({
     label: "$(plug) Connect an AI Client…",
     detail: "Guided setup for Claude, Gemini, ChatGPT, Grok, Kimi and more",
-    action: () => vscode.commands.executeCommand("workspacemcp.setupWizard"),
+    action: () => vscode.commands.executeCommand("ideconnect.setupWizard"),
   });
 
   // Action: Copy MCP Endpoint
@@ -91,9 +91,9 @@ export async function showStatusMenu(connectionService: ConnectionService): Prom
     }
   }
 
-  // Action: Open WorkspaceMCP panel
+  // Action: Open IDEConnect panel
   items.push({
-    label: "$(layout-sidebar-left) Open WorkspaceMCP",
+    label: "$(layout-sidebar-left) Open IDEConnect",
     detail: "View connection status and configuration",
     action: () => connectionService.showConnectorPanel(),
   });
@@ -139,59 +139,59 @@ export async function showStatusMenu(connectionService: ConnectionService): Prom
   items.push({
     label: "$(history) Recover…",
     detail: "Undo, file history, review changes, restore a checkpoint",
-    action: () => vscode.commands.executeCommand("workspacemcp.recover"),
+    action: () => vscode.commands.executeCommand("ideconnect.recover"),
   });
 
   items.push({
     label: "$(error) Send Problems to Chat",
     detail: "Copy VS Code Problems in a clean format for Gemini / ChatGPT / Grok",
-    action: () => vscode.commands.executeCommand("workspacemcp.sendProblemsToChat"),
+    action: () => vscode.commands.executeCommand("ideconnect.sendProblemsToChat"),
   });
 
   items.push({
     label: "$(terminal) Send Terminal Output to Chat",
     detail: "Copy the active terminal's output, cleaned, for a chat to fix",
-    action: () => vscode.commands.executeCommand("workspacemcp.sendTerminalToChat"),
+    action: () => vscode.commands.executeCommand("ideconnect.sendTerminalToChat"),
   });
 
   items.push({
     label: "$(shield) Manage Client Tokens…",
     detail: "See last used, change access level, set expiry, copy or revoke tokens",
-    action: () => vscode.commands.executeCommand("workspacemcp.manageTokens"),
+    action: () => vscode.commands.executeCommand("ideconnect.manageTokens"),
   });
 
   // Action: Open Settings
   items.push({
     label: "$(gear) Open Settings",
-    detail: "Open WorkspaceMCP configuration in VS Code Settings",
+    detail: "Open IDEConnect configuration in VS Code Settings",
     action: () =>
       vscode.commands.executeCommand(
         "workbench.action.openSettings",
-        "@ext:krishnaagarwal.workspacemcp",
+        "@ext:krishnaagarwal.ideconnect",
       ),
   });
 
   // Action: Restart / Stop / Start
   if (isRunning) {
     items.push({
-      label: "$(debug-restart) Restart WorkspaceMCP",
+      label: "$(debug-restart) Restart IDEConnect",
       action: () => connectionService.restart(),
     });
     items.push({
-      label: "$(primitive-square) Stop WorkspaceMCP",
+      label: "$(primitive-square) Stop IDEConnect",
       action: () => connectionService.stop(),
     });
   } else {
     items.push({
-      label: "$(play) Start WorkspaceMCP",
+      label: "$(play) Start IDEConnect",
       action: () => connectionService.start(),
     });
   }
 
   const selected = await vscode.window.showQuickPick(items, {
     placeHolder: isRunning
-      ? `WorkspaceMCP is running (${isPublic ? "Public" : "Localhost"})`
-      : "WorkspaceMCP is stopped",
+      ? `IDEConnect is running (${isPublic ? "Public" : "Localhost"})`
+      : "IDEConnect is stopped",
     matchOnDetail: true,
   });
 

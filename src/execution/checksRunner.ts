@@ -253,7 +253,7 @@ export async function executeChecks(options: RunChecksOptions): Promise<RunCheck
       : overallStatus === "running"
         ? "Poll the background job with wait_for_process_output."
         : overallStatus === "not_run"
-          ? "No checks detected. Add scripts to package.json or .workspacemcp/checks.json, or run a command."
+          ? "No checks detected. Add scripts to package.json or .ideconnect/checks.json, or run a command."
           : "Fix the reported failures and rerun run_checks (use only: 'failed' to retest failed stages).";
 
   return {

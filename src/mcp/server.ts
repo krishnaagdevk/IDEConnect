@@ -9,7 +9,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { z } from "zod";
 import { resolveSessionId } from "../audit/auditEngine.js";
 import type { AppServices } from "../core/appServices.js";
-import { WorkspaceMCPError, toolErrorFromWorkspaceMCP } from "../core/errors.js";
+import { IDEConnectError, toolErrorFromIDEConnect } from "../core/errors.js";
 import { contentSha256 } from "../filesystem/contentHash.js";
 import { extractBearerOrQueryToken } from "../hub/hubServer.js";
 import { resolveProjectRef } from "../hub/projectIdentity.js";
@@ -91,7 +91,7 @@ export interface McpServerOptions {
   toolProfile?: ToolProfile;
   /** MCP HTTP session mode ('stateless' default for tunnel stability, or 'stateful'). */
   sessionMode?: "stateless" | "stateful";
-  /** Optional shared secret from the WorkspaceMCP Hub for pre-authenticated loopback forwarding. */
+  /** Optional shared secret from the IDEConnect Hub for pre-authenticated loopback forwarding. */
   hubSecret?: string;
   /** Window project identity used for defense-in-depth `project` validation and echo headers. */
   projectIdentity?: { slug: string; name: string };
@@ -171,7 +171,7 @@ function resolvePackageVersion(): string {
       const raw = fs.readFileSync(candidate, "utf8");
       const parsed = JSON.parse(raw) as { name?: string; version?: string };
       if (
-        parsed.name === "workspacemcp" &&
+        parsed.name === "ideconnect" &&
         typeof parsed.version === "string" &&
         parsed.version.trim()
       ) {
@@ -190,7 +190,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
   const toolProfile: ToolProfile = options.toolProfile ?? "full";
   const sessionMode = options.sessionMode ?? "stateless";
   if (!requireAuth) {
-    log.info("MCP authentication is DISABLED (workspacemcp.mcp.requireAuth = false).");
+    log.info("MCP authentication is DISABLED (ideconnect.mcp.requireAuth = false).");
   }
   const sessions = new Map<string, SessionEntry>();
   let tunnelHost = options.tunnelHost;
@@ -204,7 +204,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
     auth,
     requireAuth,
     log,
-    // No VS Code pop-up: entering the WorkspaceMCP token on the sign-in page is the consent.
+    // No VS Code pop-up: entering the IDEConnect token on the sign-in page is the consent.
     onAuthChanged: options.onAuthChanged,
   });
 
@@ -223,12 +223,12 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
     const activeProfile = resolvedProfile ?? toolProfile;
     const server = new McpServer(
       {
-        name: "WorkspaceMCP",
+        name: "IDEConnect",
         version: serverVersion,
       },
       {
         instructions:
-          "WorkspaceMCP exposes local VS Code workspaces via workspace-relative paths. " +
+          "IDEConnect exposes local VS Code workspaces via workspace-relative paths. " +
           "If multiple projects are open, call list_projects first and pass `project` on every call. " +
           "Read files before editing. Create a checkpoint before multi-file changes. " +
           "Prefer edit_file for one file and apply_patch for multiple files. " +
@@ -379,8 +379,8 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
               tokenName,
             })
             .catch(() => undefined);
-          return toolErrorFromWorkspaceMCP(
-            new WorkspaceMCPError(
+          return toolErrorFromIDEConnect(
+            new IDEConnectError(
               "USER_PERMISSION_DENIED",
               `Token scope '${tokenScope}' does not permit '${name}'.`,
             ),
@@ -408,8 +408,8 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
               tokenName,
             })
             .catch(() => undefined);
-          return toolErrorFromWorkspaceMCP(
-            new WorkspaceMCPError(
+          return toolErrorFromIDEConnect(
+            new IDEConnectError(
               "CHAT_PAUSED",
               `The user paused this chat in VS Code, so '${name}' was not run.`,
             ),
@@ -495,7 +495,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
 
     server.registerResource(
       "project-context",
-      "workspacemcp://project-context",
+      "ideconnect://project-context",
       {
         title: "Shared Project Context",
         description:
@@ -518,7 +518,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
 
     server.registerResource(
       "handoff-prompt",
-      "workspacemcp://handoff-prompt",
+      "ideconnect://handoff-prompt",
       {
         title: "AI Handoff Summary",
         description:
@@ -546,7 +546,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
     server.registerPrompt(
       "start_session",
       {
-        title: "Start WorkspaceMCP Session",
+        title: "Start IDEConnect Session",
         description:
           "One-call session bootstrap: project, git status, context, checks, checkpoint, and rules.",
       },
@@ -571,7 +571,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
       {
         title: "Select Project Workflow",
         description:
-          "Workflow for selecting and pinning a project across multi-project WorkspaceMCP sessions.",
+          "Workflow for selecting and pinning a project across multi-project IDEConnect sessions.",
       },
       async () => ({
         messages: [
@@ -620,7 +620,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
     server.registerPrompt(
       "coding_workflow",
       {
-        title: "WorkspaceMCP Coding Workflow",
+        title: "IDEConnect Coding Workflow",
         description:
           "Recommended loop: get context, read files, edit, check diagnostics, run_checks, update context.",
       },
@@ -631,7 +631,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
             content: {
               type: "text" as const,
               text: [
-                "Follow this workflow in WorkspaceMCP:",
+                "Follow this workflow in IDEConnect:",
                 "1. Call get_project_context to load active objective and decisions.",
                 "2. Read target files with read_file / read_files before editing.",
                 "3. Make surgical edits with edit_file or apply_patch.",
@@ -737,7 +737,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
     const cfgAllowedOrigins = (() => {
       try {
         return vscode.workspace
-          .getConfiguration("workspacemcp")
+          .getConfiguration("ideconnect")
           .get<string[]>("mcp.allowedOrigins", []);
       } catch {
         return [];
@@ -839,7 +839,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
               ?.session as string)
           : undefined;
       const resolvedSess = resolveSessionId({
-        headerSession: req.headers["x-workspacemcp-session"],
+        headerSession: req.headers["x-ideconnect-session"],
         argSession: rawArgSession,
         tokenId,
       });
@@ -882,13 +882,13 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
         tokenId = identity.tokenId;
         tokenProfile = identity.profile;
       };
-      const hubSecretHeader = req.headers["x-workspacemcp-hub-secret"];
+      const hubSecretHeader = req.headers["x-ideconnect-hub-secret"];
       const hubSecretVal = Array.isArray(hubSecretHeader) ? hubSecretHeader[0] : hubSecretHeader;
       const isHubAuthenticated = Boolean(
         options.hubSecret && hubSecretVal && secretEquals(hubSecretVal, options.hubSecret),
       );
       if (isHubAuthenticated) {
-        const slugHeader = req.headers["x-workspacemcp-project-slug"];
+        const slugHeader = req.headers["x-ideconnect-project-slug"];
         const slugVal = Array.isArray(slugHeader) ? slugHeader[0] : slugHeader;
         tokenName = slugVal ? `hub:${slugVal}` : "hub";
         if (requireAuth) {
@@ -907,7 +907,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
         const allowPrimaryInUrl = (() => {
           try {
             return vscode.workspace
-              .getConfiguration("workspacemcp")
+              .getConfiguration("ideconnect")
               .get<boolean>("mcp.allowPrimaryTokenInUrl", true);
           } catch {
             return true;
@@ -932,7 +932,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
             JSON.stringify({
               error: "AUTHENTICATION_FAILED",
               message:
-                "Authentication required. Re-copy your MCP config or token from the WorkspaceMCP sidebar in VS Code (or re-authorize via OAuth).",
+                "Authentication required. Re-copy your MCP config or token from the IDEConnect sidebar in VS Code (or re-authorize via OAuth).",
             }),
           );
           return;
@@ -942,7 +942,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
           if (lastPrimaryUrlWarningDay !== today) {
             lastPrimaryUrlWarningDay = today;
             log.warn(
-              "Primary token used in URL query parameter. Create a separate per-client URL token from the WorkspaceMCP sidebar.",
+              "Primary token used in URL query parameter. Create a separate per-client URL token from the IDEConnect sidebar.",
             );
           }
           options.onPrimaryTokenInUrl?.();

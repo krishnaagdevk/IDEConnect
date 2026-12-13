@@ -76,7 +76,7 @@ export async function startCloudflareQuickTunnel(
       const message = err instanceof Error ? err.message : String(err);
       reject(
         new Error(
-          `Could not start cloudflared: ${message}. Install cloudflared and ensure it is on PATH, or set workspacemcp.cloudflared.path.`,
+          `Could not start cloudflared: ${message}. Install cloudflared and ensure it is on PATH, or set ideconnect.cloudflared.path.`,
         ),
       );
       return;
@@ -224,7 +224,7 @@ export async function startCloudflareQuickTunnel(
       clearTimeout(timeout);
       reject(
         new Error(
-          `cloudflared not found (${err.message}). Install from Cloudflare docs or set workspacemcp.cloudflared.path.`,
+          `cloudflared not found (${err.message}). Install from Cloudflare docs or set ideconnect.cloudflared.path.`,
         ),
       );
     });

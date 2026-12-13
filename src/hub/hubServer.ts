@@ -76,7 +76,7 @@ export function extractBearerOrQueryToken(req: http.IncomingMessage, url: URL): 
     }
   }
   const custom =
-    req.headers["x-workspacemcp-token"] ??
+    req.headers["x-ideconnect-token"] ??
     req.headers["x-repobridge-token"] ??
     req.headers["x-repo-bridge-token"];
   const customVal = Array.isArray(custom) ? custom[0] : custom;
@@ -255,7 +255,7 @@ export async function startHubServer(options: HubServerOptions): Promise<HubServ
       idleTimer = setTimeout(() => {
         idleTimer = undefined;
         if (!stopped && windows.size === 0) {
-          options.log?.info("WorkspaceMCP Hub idle with 0 registered windows; shutting down.");
+          options.log?.info("IDEConnect Hub idle with 0 registered windows; shutting down.");
           void options.onIdleShutdown?.();
         }
       }, idleShutdownMs);
@@ -337,8 +337,8 @@ export async function startHubServer(options: HubServerOptions): Promise<HubServ
       }
       headers[key] = Array.isArray(value) ? value.join(", ") : value;
     }
-    headers["x-workspacemcp-hub-secret"] = options.hubSecret;
-    headers["x-workspacemcp-project-slug"] = entry.slug;
+    headers["x-ideconnect-hub-secret"] = options.hubSecret;
+    headers["x-ideconnect-project-slug"] = entry.slug;
     if (!headers["x-forwarded-host"] && req.headers.host) {
       headers["x-forwarded-host"] = req.headers.host;
     }
@@ -413,7 +413,7 @@ export async function startHubServer(options: HubServerOptions): Promise<HubServ
   };
 
   const verifyHubControlSecret = (req: http.IncomingMessage): boolean => {
-    const raw = req.headers["x-workspacemcp-hub-secret"];
+    const raw = req.headers["x-ideconnect-hub-secret"];
     const val = Array.isArray(raw) ? raw[0] : raw;
     return Boolean(val && timingSafeEqualString(val, options.hubSecret));
   };
@@ -466,7 +466,7 @@ export async function startHubServer(options: HubServerOptions): Promise<HubServ
         {
           error: "AUTHENTICATION_FAILED",
           message:
-            "Authentication required. Re-copy your MCP config or token from the WorkspaceMCP sidebar in VS Code (or re-authorize via OAuth).",
+            "Authentication required. Re-copy your MCP config or token from the IDEConnect sidebar in VS Code (or re-authorize via OAuth).",
         },
         wwwAuth,
       );

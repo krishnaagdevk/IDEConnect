@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import * as path from "node:path";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 import { isSensitivePath, normalizeRelativePath } from "../security/sensitivePathDetector.js";
 
 const MAX_DIFF_BYTES = 256 * 1024;
@@ -61,7 +61,7 @@ export class GitContextProvider {
   async show(revision: string, includeSensitive = false): Promise<string> {
     const rev = revision?.trim() || "HEAD";
     if (rev.startsWith("-") || /[\s\0]/.test(rev)) {
-      throw new WorkspaceMCPError(
+      throw new IDEConnectError(
         "INVALID_ARGUMENT",
         "Invalid git revision: flags and whitespace are not allowed.",
       );
@@ -78,7 +78,7 @@ export class GitContextProvider {
     if (relativePath) {
       const norm = normalizeRelativePath(relativePath);
       if (isSensitivePath(norm) && !includeSensitive) {
-        throw new WorkspaceMCPError(
+        throw new IDEConnectError(
           "SENSITIVE_ACCESS_DENIED",
           "Diff for sensitive paths requires explicit user approval.",
         );
@@ -97,7 +97,7 @@ export class GitContextProvider {
     if (relativePath) {
       const norm = normalizeRelativePath(relativePath);
       if (isSensitivePath(norm) && !includeSensitive) {
-        throw new WorkspaceMCPError(
+        throw new IDEConnectError(
           "SENSITIVE_ACCESS_DENIED",
           "Diff for sensitive paths requires explicit user approval.",
         );
@@ -160,7 +160,7 @@ export class GitContextProvider {
           // ignore kill error
         }
         reject(
-          new WorkspaceMCPError(
+          new IDEConnectError(
             "TIMEOUT",
             `Tool git timed out after ${Math.round(timeoutMs / 1000)} s`,
           ),
@@ -193,9 +193,7 @@ export class GitContextProvider {
         }
         settled = true;
         clearTimeout(timer);
-        reject(
-          new WorkspaceMCPError("OPERATION_NOT_SUPPORTED", `Git not available: ${err.message}`),
-        );
+        reject(new IDEConnectError("OPERATION_NOT_SUPPORTED", `Git not available: ${err.message}`));
       });
       child.on("close", (code) => {
         if (settled) {
@@ -205,7 +203,7 @@ export class GitContextProvider {
         clearTimeout(timer);
         if (code !== 0 && !truncated) {
           reject(
-            new WorkspaceMCPError(
+            new IDEConnectError(
               "OPERATION_NOT_SUPPORTED",
               stderr.trim() || `git ${args.join(" ")} failed with code ${code}`,
             ),

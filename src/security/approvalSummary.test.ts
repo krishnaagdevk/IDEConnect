@@ -61,5 +61,5 @@ test("LB-P3-T03: renders every operation type with all 5 parts and never offers 
   const huge = formatApprovalSummary(cases[3]!);
   assert.ok(!huge.headline.includes("keeps a copy"));
   const snap = formatApprovalSummary(cases[2]!);
-  assert.ok(snap.headline.includes("WorkspaceMCP keeps a copy you can restore."));
+  assert.ok(snap.headline.includes("IDEConnect keeps a copy you can restore."));
 });

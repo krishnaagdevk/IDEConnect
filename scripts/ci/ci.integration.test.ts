@@ -70,7 +70,7 @@ describe("Test 4: Paths and shell commands", () => {
 
   it("runs a platform shell command with exit code", async () => {
     const cmd =
-      process.platform === "win32" ? "echo workspacemcp-ci-path" : "echo workspacemcp-ci-path";
+      process.platform === "win32" ? "echo ideconnect-ci-path" : "echo ideconnect-ci-path";
     const result = await runShellCommand({
       command: cmd,
       cwd: os.tmpdir(),
@@ -78,12 +78,12 @@ describe("Test 4: Paths and shell commands", () => {
       limits: EXECUTION_LIMIT_DEFAULTS,
     });
     assert.equal(result.success, true);
-    assert.ok(result.stdout.includes("workspacemcp-ci-path"));
+    assert.ok(result.stdout.includes("ideconnect-ci-path"));
   });
 
   it("reports failure for missing command", async () => {
     const result = await runShellCommand({
-      command: "workspacemcp_nonexistent_cmd_xyz_999",
+      command: "ideconnect_nonexistent_cmd_xyz_999",
       cwd: os.tmpdir(),
       timeoutMs: 5000,
       limits: EXECUTION_LIMIT_DEFAULTS,

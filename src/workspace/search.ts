@@ -193,7 +193,7 @@ export async function searchInWorkspace(
       const evalRes = evaluateSensitivePath(displayScope, rules);
       if (evalRes.hardDenied) {
         throw new Error(
-          "SENSITIVE_ACCESS_DENIED: This file is blocked by your WorkspaceMCP deny rules.",
+          "SENSITIVE_ACCESS_DENIED: This file is blocked by your IDEConnect deny rules.",
         );
       }
       if ((evalRes.sensitive || isSensitivePath(displayScope)) && !allowSensitive) {
@@ -485,7 +485,7 @@ async function searchWithRipgrep(
   for (const dir of DEFAULT_IGNORE_DIRS) {
     args.push("--glob", `!${dir}/**`);
   }
-  args.push("--glob", "!*.vsix", "--glob", "!.workspacemcp-*.tmp");
+  args.push("--glob", "!*.vsix", "--glob", "!.ideconnect-*.tmp");
   if (opts.include?.trim()) {
     const inc = opts.include.trim().replace(/\\/g, "/");
     args.push("--glob", inc.includes("/") ? inc : `**/${inc}`);

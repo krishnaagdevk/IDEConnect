@@ -1,7 +1,7 @@
 import * as crypto from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 import { redactSecrets } from "../execution/outputRedaction.js";
 import {
   emptyProjectContext,
@@ -194,7 +194,7 @@ export class ContextEngine {
       const current = await this.readContextFile();
       if (patch.expectedRevision !== undefined && patch.expectedRevision !== current.revision) {
         const recentFields = [...new Set(current.history.slice(-10).map((h) => h.field))];
-        throw new WorkspaceMCPError(
+        throw new IDEConnectError(
           "CONTEXT_CONFLICT",
           `Expected revision ${patch.expectedRevision}, but current revision is ${current.revision}. Changed fields: ${recentFields.join(", ") || "unknown"}.`,
         );
@@ -451,7 +451,7 @@ export class ContextEngine {
   async exportMarkdown(): Promise<string> {
     const ctx = await this.getContext();
     const lines: string[] = [
-      `# WorkspaceMCP Project Memory (rev ${ctx.revision})`,
+      `# IDEConnect Project Memory (rev ${ctx.revision})`,
       "",
       `- Updated: ${ctx.lastUpdated}${ctx.updatedBy ? ` by ${ctx.updatedBy}` : ""}`,
       ctx.projectSummary ? `- Summary: ${ctx.projectSummary}` : "",

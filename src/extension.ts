@@ -26,10 +26,10 @@ const activityFeed = new ActivityFeed();
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   loadExtensionDevEnv(context.extensionPath, (msg) => {
-    console.log(`[WorkspaceMCP] ${msg}`);
+    console.log(`[IDEConnect] ${msg}`);
   });
 
-  statusBar.setCommand("workspacemcp.statusMenu");
+  statusBar.setCommand("ideconnect.statusMenu");
   statusBar.setStatus("stopped");
 
   panel.setLifecycleHandlers({
@@ -40,11 +40,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     statusBar,
     panel,
-    vscode.window.registerWebviewViewProvider("workspacemcp.sidebar", panel),
+    vscode.window.registerWebviewViewProvider("ideconnect.sidebar", panel),
     activityFeed,
   );
   activityFeed.attachView(
-    vscode.window.createTreeView("workspacemcp.activityFeed", {
+    vscode.window.createTreeView("ideconnect.activityFeed", {
       treeDataProvider: activityFeed,
     }),
   );
@@ -52,7 +52,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   registerCommands(context);
 
   const workspaceAutoStart = context.workspaceState.get<boolean>(
-    "workspacemcp.autoStartThisWorkspace",
+    "ideconnect.autoStartThisWorkspace",
     false,
   );
   if (workspaceAutoStart && vscode.workspace.workspaceFolders?.length) {
@@ -72,43 +72,43 @@ function registerCommands(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     vscode.commands.registerCommand(
-      "workspacemcp.open",
+      "ideconnect.open",
       withBoot(() => connectionService?.showConnectorPanel()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.openInEditor",
+      "ideconnect.openInEditor",
       withBoot(() => connectionService?.showConnectorPanel()),
     ),
-    vscode.commands.registerCommand("workspacemcp.focusSidebar", () =>
-      vscode.commands.executeCommand("workbench.view.extension.workspacemcp"),
+    vscode.commands.registerCommand("ideconnect.focusSidebar", () =>
+      vscode.commands.executeCommand("workbench.view.extension.ideconnect"),
     ),
-    vscode.commands.registerCommand("workspacemcp.openSettings", () =>
+    vscode.commands.registerCommand("ideconnect.openSettings", () =>
       vscode.commands.executeCommand(
         "workbench.action.openSettings",
-        "@ext:krishnaagarwal.workspacemcp",
+        "@ext:krishnaagarwal.ideconnect",
       ),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.openPermissions",
+      "ideconnect.openPermissions",
       withBoot(async () => {
-        await vscode.commands.executeCommand("workbench.view.extension.workspacemcp");
+        await vscode.commands.executeCommand("workbench.view.extension.ideconnect");
         panel.openPermissionsScreen();
       }),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.toggleTurboMode",
+      "ideconnect.toggleTurboMode",
       withBoot(() => connectionService?.toggleTurboMode().then(() => undefined)),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.undoLastEdit",
+      "ideconnect.undoLastEdit",
       withBoot(() => connectionService?.undoLastEdit()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.redoLastEdit",
+      "ideconnect.redoLastEdit",
       withBoot(() => connectionService?.redoLastEdit()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.clearSessionApprovals",
+      "ideconnect.clearSessionApprovals",
       withBoot(() => {
         const count = appServices?.sessionApprovals.count ?? 0;
         appServices?.sessionApprovals.clear();
@@ -119,7 +119,7 @@ function registerCommands(context: vscode.ExtensionContext): void {
         );
       }),
     ),
-    vscode.commands.registerCommand("workspacemcp.approveAllPending", async () => {
+    vscode.commands.registerCommand("ideconnect.approveAllPending", async () => {
       const { PermissionManager } = await import("./security/permissionManager.js");
       const { approved, remainingHighRisk } = PermissionManager.approveAllSafePending();
       vscode.window.showInformationMessage(
@@ -129,7 +129,7 @@ function registerCommands(context: vscode.ExtensionContext): void {
       );
     }),
     vscode.commands.registerCommand(
-      "workspacemcp.statusMenu",
+      "ideconnect.statusMenu",
       withBoot(async () => {
         if (connectionService) {
           const { showStatusMenu } = await import("./ui/statusMenu.js");
@@ -138,67 +138,67 @@ function registerCommands(context: vscode.ExtensionContext): void {
       }),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.start",
+      "ideconnect.start",
       withBoot(() => connectionService?.start()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.stop",
+      "ideconnect.stop",
       withBoot(() => connectionService?.stop()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.restart",
+      "ideconnect.restart",
       withBoot(() => connectionService?.restart()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.copyConnectorUrl",
+      "ideconnect.copyConnectorUrl",
       withBoot(() => connectionService?.copyConnectorUrl()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.copyAuthenticatedConnectorUrl",
+      "ideconnect.copyAuthenticatedConnectorUrl",
       withBoot(() => connectionService?.copyAuthenticatedConnectorUrl()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.copyGeminiConfig",
+      "ideconnect.copyGeminiConfig",
       withBoot(() => connectionService?.copyClientConfig("gemini")),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.copyGeminiLowTokenConfig",
+      "ideconnect.copyGeminiLowTokenConfig",
       withBoot(() => connectionService?.copyGeminiLowTokenConfig()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.createGeminiMd",
+      "ideconnect.createGeminiMd",
       withBoot(() => connectionService?.createGeminiMd()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.copyClaudeCodeConfig",
+      "ideconnect.copyClaudeCodeConfig",
       withBoot(() => connectionService?.copyClientConfig("claudeCode")),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.copyCursorConfig",
+      "ideconnect.copyCursorConfig",
       withBoot(() => connectionService?.copyClientConfig("cursor")),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.copyVsCodeConfig",
+      "ideconnect.copyVsCodeConfig",
       withBoot(() => connectionService?.copyClientConfig("vscode")),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.copyCodexConfig",
+      "ideconnect.copyCodexConfig",
       withBoot(() => connectionService?.copyClientConfig("codex")),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.copyKimiConfig",
+      "ideconnect.copyKimiConfig",
       withBoot(() => connectionService?.copyClientConfig("kimi")),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.exportKimiPlugin",
+      "ideconnect.exportKimiPlugin",
       withBoot(() => connectionService?.exportKimiPlugin()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.showConnector",
+      "ideconnect.showConnector",
       withBoot(() => connectionService?.showConnectorPanel()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.manageTokens",
+      "ideconnect.manageTokens",
       withBoot(async () => {
         if (appServices && connectionService) {
           await runTokenManager(appServices.auth, connectionService);
@@ -206,7 +206,7 @@ function registerCommands(context: vscode.ExtensionContext): void {
       }),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.setupWizard",
+      "ideconnect.setupWizard",
       withBoot(async () => {
         if (connectionService) {
           await runSetupWizard(connectionService);
@@ -214,19 +214,19 @@ function registerCommands(context: vscode.ExtensionContext): void {
       }),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.copyHandoffPrompt",
+      "ideconnect.copyHandoffPrompt",
       withBoot(() => connectionService?.copyHandoffPrompt()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.openProjectContext",
+      "ideconnect.openProjectContext",
       withBoot(() => connectionService?.openProjectContextPanel()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.testConnection",
+      "ideconnect.testConnection",
       withBoot(() => connectionService?.testConnection()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.createNamedToken",
+      "ideconnect.createNamedToken",
       withBoot(async () => {
         const label = await vscode.window.showInputBox({
           prompt:
@@ -245,7 +245,7 @@ function registerCommands(context: vscode.ExtensionContext): void {
       }),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.revokeNamedToken",
+      "ideconnect.revokeNamedToken",
       withBoot(async () => {
         const tokens = await appServices!.auth.listNamedTokens();
         if (tokens.length === 0) {
@@ -270,25 +270,25 @@ function registerCommands(context: vscode.ExtensionContext): void {
       }),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.openLocalConnector",
+      "ideconnect.openLocalConnector",
       withBoot(() => connectionService?.openLocalConnector()),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.copyAuthToken",
+      "ideconnect.copyAuthToken",
       withBoot(async () => {
         const token = await appServices!.auth.getToken();
         if (!token) {
-          vscode.window.showWarningMessage("WorkspaceMCP authentication token is not available.");
+          vscode.window.showWarningMessage("IDEConnect authentication token is not available.");
           return;
         }
         await vscode.env.clipboard.writeText(token);
         vscode.window.showInformationMessage(
-          "WorkspaceMCP MCP authentication token copied to clipboard.",
+          "IDEConnect MCP authentication token copied to clipboard.",
         );
       }),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.regenerateAuthToken",
+      "ideconnect.regenerateAuthToken",
       withBoot(async () => {
         const confirm = await vscode.window.showWarningMessage(
           "Regenerating invalidates the current token. All MCP clients must be updated. Continue?",
@@ -307,39 +307,39 @@ function registerCommands(context: vscode.ExtensionContext): void {
         });
         await connectionService?.syncAuthToHub();
         vscode.window.showInformationMessage(
-          "Authentication token regenerated. Use WorkspaceMCP: Copy MCP Authentication Token to configure clients.",
+          "Authentication token regenerated. Use IDEConnect: Copy MCP Authentication Token to configure clients.",
         );
         await connectionService?.restart();
       }),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.configureNgrok",
+      "ideconnect.configureNgrok",
       withBoot(async () => {
         const { storeNgrokAuthtoken } = await import("./ngrok/secrets.js");
         const token = await vscode.window.showInputBox({
-          title: "WorkspaceMCP ngrok authtoken",
+          title: "IDEConnect ngrok authtoken",
           password: true,
           prompt:
-            "Enter your ngrok authtoken (stored in VS Code SecretStorage, separate from WorkspaceMCP MCP auth).",
+            "Enter your ngrok authtoken (stored in VS Code SecretStorage, separate from IDEConnect MCP auth).",
           ignoreFocusOut: true,
         });
         if (token?.trim()) {
           await storeNgrokAuthtoken(context, token);
           vscode.window.showInformationMessage(
-            "ngrok authtoken saved securely. Restart WorkspaceMCP to apply.",
+            "ngrok authtoken saved securely. Restart IDEConnect to apply.",
           );
         }
       }),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.viewAuditLog",
+      "ideconnect.viewAuditLog",
       withBoot(async () => {
         const { openAuditLogPanel } = await import("./ui/auditView.js");
         await openAuditLogPanel(appServices!.audit);
       }),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.recover",
+      "ideconnect.recover",
       withBoot(async () => {
         if (!connectionService) {
           return;
@@ -348,15 +348,15 @@ function registerCommands(context: vscode.ExtensionContext): void {
         await runRecover(connectionService);
       }),
     ),
-    vscode.commands.registerCommand("workspacemcp.sendProblemsToChat", async () => {
+    vscode.commands.registerCommand("ideconnect.sendProblemsToChat", async () => {
       const { sendProblemsToChat } = await import("./ui/shareToChat.js");
       await sendProblemsToChat();
     }),
-    vscode.commands.registerCommand("workspacemcp.sendTerminalToChat", async () => {
+    vscode.commands.registerCommand("ideconnect.sendTerminalToChat", async () => {
       const { sendTerminalToChat } = await import("./ui/shareToChat.js");
       await sendTerminalToChat();
     }),
-    vscode.commands.registerCommand("workspacemcp.copyAgentInstructions", async () => {
+    vscode.commands.registerCommand("ideconnect.copyAgentInstructions", async () => {
       const { listAgentTemplates } = await import("./context/agentTemplates.js");
       const templates = listAgentTemplates();
       const picked = await vscode.window.showQuickPick(
@@ -374,7 +374,7 @@ function registerCommands(context: vscode.ExtensionContext): void {
       vscode.window.showInformationMessage(`Copied. Paste into ${picked.template.pasteWhere}.`);
     }),
     vscode.commands.registerCommand(
-      "workspacemcp.exportProjectMemory",
+      "ideconnect.exportProjectMemory",
       withBoot(async () => {
         const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
         if (!root) {
@@ -382,18 +382,18 @@ function registerCommands(context: vscode.ExtensionContext): void {
           return;
         }
         const md = await appServices!.context.exportMarkdown();
-        const dir = path.join(root, ".workspacemcp");
+        const dir = path.join(root, ".ideconnect");
         const target = path.join(dir, "context.md");
         await fsPromises.mkdir(dir, { recursive: true });
         await fsPromises.writeFile(target, md, "utf8");
-        vscode.window.showInformationMessage("Exported project memory to .workspacemcp/context.md");
+        vscode.window.showInformationMessage("Exported project memory to .ideconnect/context.md");
       }),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.clearAuditLog",
+      "ideconnect.clearAuditLog",
       withBoot(async () => {
         const confirm = await vscode.window.showWarningMessage(
-          "Clear WorkspaceMCP audit log?",
+          "Clear IDEConnect audit log?",
           "Clear",
         );
         if (confirm === "Clear") {
@@ -407,54 +407,54 @@ function registerCommands(context: vscode.ExtensionContext): void {
         }
       }),
     ),
-    vscode.commands.registerCommand("workspacemcp.history.showForFile", (uri?: vscode.Uri) =>
+    vscode.commands.registerCommand("ideconnect.history.showForFile", (uri?: vscode.Uri) =>
       withBoot(() => fileHistoryController?.showForFile(uri))(),
     ),
-    vscode.commands.registerCommand("workspacemcp.activity.pause", () => activityFeed.pause()),
-    vscode.commands.registerCommand("workspacemcp.activity.resume", () => activityFeed.resume()),
-    vscode.commands.registerCommand("workspacemcp.activity.clear", () => activityFeed.clear()),
-    vscode.commands.registerCommand("workspacemcp.showUsage", () =>
+    vscode.commands.registerCommand("ideconnect.activity.pause", () => activityFeed.pause()),
+    vscode.commands.registerCommand("ideconnect.activity.resume", () => activityFeed.resume()),
+    vscode.commands.registerCommand("ideconnect.activity.clear", () => activityFeed.clear()),
+    vscode.commands.registerCommand("ideconnect.showUsage", () =>
       withBoot(() => usageStatus?.show())(),
     ),
-    vscode.commands.registerCommand("workspacemcp.reviewChanges", () =>
+    vscode.commands.registerCommand("ideconnect.reviewChanges", () =>
       withBoot(() => fileHistoryController?.reviewChanges())(),
     ),
-    vscode.commands.registerCommand("workspacemcp.history.toggleScope", () =>
+    vscode.commands.registerCommand("ideconnect.history.toggleScope", () =>
       withBoot(() => fileHistoryController?.toggleScope())(),
     ),
-    vscode.commands.registerCommand("workspacemcp.history.diffWithPrevious", (node) =>
+    vscode.commands.registerCommand("ideconnect.history.diffWithPrevious", (node) =>
       withBoot(() => fileHistoryController?.diffWithPrevious(node))(),
     ),
-    vscode.commands.registerCommand("workspacemcp.history.diffWithWorkingCopy", (node) =>
+    vscode.commands.registerCommand("ideconnect.history.diffWithWorkingCopy", (node) =>
       withBoot(() => fileHistoryController?.diffWithWorkingCopy(node))(),
     ),
-    vscode.commands.registerCommand("workspacemcp.history.restoreVersion", (node) =>
+    vscode.commands.registerCommand("ideconnect.history.restoreVersion", (node) =>
       withBoot(() => fileHistoryController?.restoreVersion(node))(),
     ),
-    vscode.commands.registerCommand("workspacemcp.history.revertHunk", (node) =>
+    vscode.commands.registerCommand("ideconnect.history.revertHunk", (node) =>
       withBoot(() => fileHistoryController?.revertHunk(node))(),
     ),
-    vscode.commands.registerCommand("workspacemcp.history.redoRevision", (node) =>
+    vscode.commands.registerCommand("ideconnect.history.redoRevision", (node) =>
       withBoot(() => fileHistoryController?.redoRevision(node))(),
     ),
-    vscode.commands.registerCommand("workspacemcp.toggleProjectExposure", () =>
+    vscode.commands.registerCommand("ideconnect.toggleProjectExposure", () =>
       withBoot(() => connectionService?.toggleProjectExposure())(),
     ),
-    vscode.commands.registerCommand("workspacemcp.openWorktree", () =>
+    vscode.commands.registerCommand("ideconnect.openWorktree", () =>
       withBoot(() => connectionService?.openWorktreeAsProject())(),
     ),
-    vscode.commands.registerCommand("workspacemcp.copySetupPrompt", () =>
+    vscode.commands.registerCommand("ideconnect.copySetupPrompt", () =>
       withBoot(() => connectionService?.copySetupPrompt())(),
     ),
     vscode.commands.registerCommand(
-      "workspacemcp.history.revertLatestHunk",
+      "ideconnect.history.revertLatestHunk",
       (relPath: string, hunkIndex: number) =>
         withBoot(() => fileHistoryController?.revertLatestHunkByPath(relPath, hunkIndex))(),
     ),
-    vscode.commands.registerCommand("workspacemcp.history.copyPatch", (node) =>
+    vscode.commands.registerCommand("ideconnect.history.copyPatch", (node) =>
       withBoot(() => fileHistoryController?.copyPatch(node))(),
     ),
-    vscode.commands.registerCommand("workspacemcp.setAgentApiKey", async () => {
+    vscode.commands.registerCommand("ideconnect.setAgentApiKey", async () => {
       const { AGENT_SECRET_KEYS } = await import("./agent/createProvider.js");
       const picked = await vscode.window.showQuickPick(
         [
@@ -520,10 +520,10 @@ async function ensureBoot(context: vscode.ExtensionContext): Promise<void> {
     const agentChatProvider = new AgentChatWebviewProvider(
       context,
       appServices,
-      new Logger("WorkspaceMCP Agent"),
+      new Logger("IDEConnect Agent"),
     );
     context.subscriptions.push(
-      vscode.window.registerWebviewViewProvider("workspacemcp.agentChat", agentChatProvider),
+      vscode.window.registerWebviewViewProvider("ideconnect.agentChat", agentChatProvider),
     );
     connectionService = new ConnectionService(context, appServices, statusBar, panel);
     panel.bindContext(context, connectionService);
@@ -536,19 +536,19 @@ async function ensureBoot(context: vscode.ExtensionContext): Promise<void> {
           scheduleWorkspaceRestart();
         }),
         vscode.workspace.onDidChangeConfiguration((e) => {
-          if (e.affectsConfiguration("workspacemcp")) {
+          if (e.affectsConfiguration("ideconnect")) {
             appServices?.refreshConfig();
           }
           if (
-            e.affectsConfiguration("workspacemcp.autonomy") ||
-            e.affectsConfiguration("workspacemcp.turboMode") ||
-            e.affectsConfiguration("workspacemcp.turbo")
+            e.affectsConfiguration("ideconnect.autonomy") ||
+            e.affectsConfiguration("ideconnect.turboMode") ||
+            e.affectsConfiguration("ideconnect.turbo")
           ) {
             connectionService?.refreshTurboIndicator();
           }
-          if (e.affectsConfiguration("workspacemcp.ngrok.authtoken")) {
+          if (e.affectsConfiguration("ideconnect.ngrok.authtoken")) {
             void (async () => {
-              const config = vscode.workspace.getConfiguration("workspacemcp");
+              const config = vscode.workspace.getConfiguration("ideconnect");
               const fromSetting = config.get<string>("ngrok.authtoken", "").trim();
               if (!fromSetting) {
                 return;
@@ -576,9 +576,9 @@ async function bootstrapAfterSidebarOpen(context: vscode.ExtensionContext): Prom
   panel.syncSidebarViewStep(context);
 
   const hasFolders = Boolean(vscode.workspace.workspaceFolders?.length);
-  const config = vscode.workspace.getConfiguration("workspacemcp");
+  const config = vscode.workspace.getConfiguration("ideconnect");
   const workspaceAutoStart = context.workspaceState.get<boolean>(
-    "workspacemcp.autoStartThisWorkspace",
+    "ideconnect.autoStartThisWorkspace",
     false,
   );
 
@@ -588,7 +588,7 @@ async function bootstrapAfterSidebarOpen(context: vscode.ExtensionContext): Prom
     if (config.get<string>("connectionMode", "public") === "public") {
       void vscode.window
         .showInformationMessage(
-          "WorkspaceMCP auto-started with a public tunnel for this folder.",
+          "IDEConnect auto-started with a public tunnel for this folder.",
           "Stop",
         )
         .then((choice) => {

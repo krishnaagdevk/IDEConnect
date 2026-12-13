@@ -25,7 +25,7 @@ export const WIZARD_CLIENTS: Record<WizardClientId, WizardClientSpec> = {
     supportsOAuth: true,
     steps: [
       "Open Claude.ai -> Settings -> Connectors -> Add custom connector.",
-      "Paste the WorkspaceMCP server address below.",
+      "Paste the IDEConnect server address below.",
       "Complete sign-in when prompted, then start a chat.",
     ],
   },
@@ -61,7 +61,7 @@ export const WIZARD_CLIENTS: Record<WizardClientId, WizardClientSpec> = {
     supportsOAuth: true,
     steps: [
       "Open ChatGPT -> Settings -> Connectors -> Create custom connector.",
-      "Paste the WorkspaceMCP /mcp/core address below.",
+      "Paste the IDEConnect /mcp/core address below.",
       "Finish OAuth sign-in and start a new chat.",
     ],
   },

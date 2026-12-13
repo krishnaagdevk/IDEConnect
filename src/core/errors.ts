@@ -1,4 +1,4 @@
-export const ALL_WORKSPACEMCP_ERROR_CODES = [
+export const ALL_IDECONNECT_ERROR_CODES = [
   "AUTHENTICATION_REQUIRED",
   "AUTHENTICATION_FAILED",
   "PATH_OUTSIDE_WORKSPACE",
@@ -29,31 +29,31 @@ export const ALL_WORKSPACEMCP_ERROR_CODES = [
   "CHAT_PAUSED",
 ] as const;
 
-export type WorkspaceMCPErrorCode = (typeof ALL_WORKSPACEMCP_ERROR_CODES)[number];
+export type IDEConnectErrorCode = (typeof ALL_IDECONNECT_ERROR_CODES)[number];
 
-export class WorkspaceMCPError extends Error {
+export class IDEConnectError extends Error {
   constructor(
-    public readonly code: WorkspaceMCPErrorCode,
+    public readonly code: IDEConnectErrorCode,
     message: string,
   ) {
     super(message);
-    this.name = "WorkspaceMCPError";
+    this.name = "IDEConnectError";
   }
 }
 
-export function nextStepForCode(code: WorkspaceMCPErrorCode): string {
+export function nextStepForCode(code: IDEConnectErrorCode): string {
   switch (code) {
     case "CHAT_PAUSED":
-      return "Stop calling tools. Tell the user you are paused, summarise what is done and what is left, and wait for them to resume you in the WorkspaceMCP sidebar.";
+      return "Stop calling tools. Tell the user you are paused, summarise what is done and what is left, and wait for them to resume you in the IDEConnect sidebar.";
     case "AUTHENTICATION_REQUIRED":
     case "AUTHENTICATION_FAILED":
-      return "Re-copy your MCP config or token from the WorkspaceMCP sidebar in VS Code.";
+      return "Re-copy your MCP config or token from the IDEConnect sidebar in VS Code.";
     case "PATH_OUTSIDE_WORKSPACE":
       return "Use a workspace-relative path inside the open project folder.";
     case "SYMLINK_ESCAPE":
       return "Choose a target whose resolved path stays inside the workspace.";
     case "SENSITIVE_ACCESS_DENIED":
-      return "This file is blocked by WorkspaceMCP deny rules. Do not try other tools to read it.";
+      return "This file is blocked by IDEConnect deny rules. Do not try other tools to read it.";
     case "USER_PERMISSION_DENIED":
       return "The user declined. Do not retry or work around it. Explain what you wanted to change and ask how to proceed.";
     case "APPROVAL_QUEUE_FULL":
@@ -101,7 +101,7 @@ export function nextStepForCode(code: WorkspaceMCPErrorCode): string {
   }
 }
 
-export function isRetryableCode(code: WorkspaceMCPErrorCode): boolean {
+export function isRetryableCode(code: IDEConnectErrorCode): boolean {
   switch (code) {
     case "APPROVAL_QUEUE_FULL":
     case "APPROVAL_PENDING":
@@ -113,28 +113,28 @@ export function isRetryableCode(code: WorkspaceMCPErrorCode): boolean {
   }
 }
 
-export function toWorkspaceMCPError(err: unknown): WorkspaceMCPError {
-  if (err instanceof WorkspaceMCPError) {
+export function toIDEConnectError(err: unknown): IDEConnectError {
+  if (err instanceof IDEConnectError) {
     return err;
   }
   const message = err instanceof Error ? err.message : String(err ?? "Unknown error");
   if (/SENSITIVE_ACCESS_DENIED/i.test(message)) {
-    return new WorkspaceMCPError("SENSITIVE_ACCESS_DENIED", message);
+    return new IDEConnectError("SENSITIVE_ACCESS_DENIED", message);
   }
   if (/requires user approval/i.test(message)) {
-    return new WorkspaceMCPError("USER_PERMISSION_DENIED", message);
+    return new IDEConnectError("USER_PERMISSION_DENIED", message);
   }
   if (
     /old_string|out of range|Invalid line range|Patch |Invalid URL|Only http|Destination is not allowed|Only localhost|too complex|not a directory/i.test(
       message,
     )
   ) {
-    return new WorkspaceMCPError("INVALID_ARGUMENT", message);
+    return new IDEConnectError("INVALID_ARGUMENT", message);
   }
-  return new WorkspaceMCPError("OPERATION_NOT_SUPPORTED", message);
+  return new IDEConnectError("OPERATION_NOT_SUPPORTED", message);
 }
 
-export function toolErrorFromWorkspaceMCP(err: WorkspaceMCPError) {
+export function toolErrorFromIDEConnect(err: IDEConnectError) {
   const nextStep = nextStepForCode(err.code);
   const retryable = isRetryableCode(err.code);
   const text = `[${err.code}] ${err.message}\nNext step: ${nextStep}`;
@@ -157,7 +157,7 @@ export function toolErrorFromWorkspaceMCP(err: WorkspaceMCPError) {
 }
 
 export function toolErrorMessage(err: unknown): string {
-  if (err instanceof WorkspaceMCPError) {
+  if (err instanceof IDEConnectError) {
     return `[${err.code}] ${err.message}`;
   }
   if (err instanceof Error) {

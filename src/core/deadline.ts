@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { WorkspaceMCPError } from "./errors.js";
+import { IDEConnectError } from "./errors.js";
 
 interface DeadlineContext {
   signal: AbortSignal;
@@ -17,10 +17,10 @@ export function throwIfDeadlineAborted(explicitSignal?: AbortSignal): void {
   const signal = explicitSignal ?? getCurrentDeadlineSignal();
   if (signal?.aborted) {
     const reason = signal.reason;
-    if (reason instanceof WorkspaceMCPError) {
+    if (reason instanceof IDEConnectError) {
       throw reason;
     }
-    throw new WorkspaceMCPError("TIMEOUT", "Operation was aborted after deadline or disconnect.");
+    throw new IDEConnectError("TIMEOUT", "Operation was aborted after deadline or disconnect.");
   }
 }
 
@@ -54,7 +54,7 @@ export function withDeadline<T>(
     if (externalSignal.aborted) {
       controller.abort(externalSignal.reason);
       return Promise.reject(
-        new WorkspaceMCPError("TIMEOUT", `Tool ${toolName} aborted because client disconnected.`),
+        new IDEConnectError("TIMEOUT", `Tool ${toolName} aborted because client disconnected.`),
       );
     }
   }
@@ -92,7 +92,7 @@ export function withDeadline<T>(
       externalSignal?.removeEventListener("abort", onExternalAbort);
     };
 
-    const fail = (err: WorkspaceMCPError) => {
+    const fail = (err: IDEConnectError) => {
       if (settled) {
         return;
       }
@@ -103,9 +103,7 @@ export function withDeadline<T>(
     };
 
     const onExternalAbort = () => {
-      fail(
-        new WorkspaceMCPError("TIMEOUT", `Tool ${toolName} aborted because client disconnected.`),
-      );
+      fail(new IDEConnectError("TIMEOUT", `Tool ${toolName} aborted because client disconnected.`));
     };
     externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
 
@@ -115,12 +113,12 @@ export function withDeadline<T>(
       }
       if (waitMs <= 0) {
         const secs = Math.max(1, Math.round(ms / 1000));
-        fail(new WorkspaceMCPError("TIMEOUT", `Tool ${toolName} timed out after ${secs} s`));
+        fail(new IDEConnectError("TIMEOUT", `Tool ${toolName} timed out after ${secs} s`));
         return;
       }
       activeTimer = setTimeout(() => {
         const secs = Math.max(1, Math.round(ms / 1000));
-        fail(new WorkspaceMCPError("TIMEOUT", `Tool ${toolName} timed out after ${secs} s`));
+        fail(new IDEConnectError("TIMEOUT", `Tool ${toolName} timed out after ${secs} s`));
       }, waitMs);
       activeTimer.unref?.();
     };
@@ -139,7 +137,7 @@ export function withDeadline<T>(
       const capRemaining = maxTotalMs - totalElapsed;
       if (capRemaining <= 0) {
         fail(
-          new WorkspaceMCPError(
+          new IDEConnectError(
             "APPROVAL_PENDING",
             `Tool ${toolName} exceeded ${Math.round(maxTotalMs / 1000)}s waiting for approval.`,
           ),
@@ -148,7 +146,7 @@ export function withDeadline<T>(
       }
       approvalCapTimer = setTimeout(() => {
         fail(
-          new WorkspaceMCPError(
+          new IDEConnectError(
             "APPROVAL_PENDING",
             `Tool ${toolName} exceeded ${Math.round(maxTotalMs / 1000)}s waiting for approval.`,
           ),

@@ -31,9 +31,9 @@ export interface HubDaemonConfig {
 
 function createDaemonLogger(): Pick<Logger, "info" | "warn" | "error"> {
   return {
-    info: (msg: string) => console.log(`[WorkspaceMCP Hub] ${msg}`),
-    warn: (msg: string) => console.warn(`[WorkspaceMCP Hub WARN] ${msg}`),
-    error: (msg: string) => console.error(`[WorkspaceMCP Hub ERROR] ${msg}`),
+    info: (msg: string) => console.log(`[IDEConnect Hub] ${msg}`),
+    warn: (msg: string) => console.warn(`[IDEConnect Hub WARN] ${msg}`),
+    error: (msg: string) => console.error(`[IDEConnect Hub ERROR] ${msg}`),
   };
 }
 
@@ -267,7 +267,7 @@ export async function runHubDaemon(config: HubDaemonConfig): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const configPath = process.env.WORKSPACEMCP_HUB_CONFIG_PATH;
+  const configPath = process.env.IDECONNECT_HUB_CONFIG_PATH;
   if (!configPath) {
     return;
   }
@@ -277,6 +277,6 @@ async function main(): Promise<void> {
   await runHubDaemon(config);
 }
 
-if (process.env.WORKSPACEMCP_HUB_CONFIG_PATH) {
+if (process.env.IDECONNECT_HUB_CONFIG_PATH) {
   void main();
 }

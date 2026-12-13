@@ -2,9 +2,9 @@ import * as crypto from "node:crypto";
 import type * as vscode from "vscode";
 import { registerLiteralSecret } from "../execution/outputRedaction.js";
 
-const SECRET_KEY = "workspacemcp.mcp.authToken";
-const NAMED_TOKENS_KEY = "workspacemcp.mcp.namedTokens.v1";
-const PROJECT_TOKEN_PREFIX = "workspacemcp.mcp.projectToken.";
+const SECRET_KEY = "ideconnect.mcp.authToken";
+const NAMED_TOKENS_KEY = "ideconnect.mcp.namedTokens.v1";
+const PROJECT_TOKEN_PREFIX = "ideconnect.mcp.projectToken.";
 const LEGACY_SECRET_KEY = "repobridge.mcp.authToken";
 
 export type TokenScope = "read" | "edit" | "full";
@@ -402,7 +402,7 @@ export function extractAuthTokenFromHeaders(
   }
 
   const custom =
-    headers["x-workspacemcp-token"] ??
+    headers["x-ideconnect-token"] ??
     headers["x-repobridge-token"] ??
     headers["x-repo-bridge-token"];
   const customStr = Array.isArray(custom) ? custom[0] : custom;

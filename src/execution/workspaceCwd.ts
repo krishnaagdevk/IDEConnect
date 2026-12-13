@@ -1,6 +1,6 @@
 import { isInsideRoot } from "../workspace/pathInside.js";
 import * as fs from "node:fs/promises";
-import { WorkspaceMCPError } from "../core/errors.js";
+import { IDEConnectError } from "../core/errors.js";
 import type { WorkspaceManager } from "../security/workspaceManager.js";
 import { normalizeRelativePath } from "../security/sensitivePathDetector.js";
 
@@ -15,7 +15,7 @@ export async function resolveCommandCwd(
   const resolved = await workspace.resolveAbsolute(normalizeRelativePath(cwdRelative));
   const stat = await fs.stat(resolved.absolutePath).catch(() => undefined);
   if (!stat?.isDirectory()) {
-    throw new WorkspaceMCPError(
+    throw new IDEConnectError(
       "OPERATION_NOT_SUPPORTED",
       "cwd must be an existing workspace directory.",
     );

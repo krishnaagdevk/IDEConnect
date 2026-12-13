@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { withDeadline } from "./deadline.js";
-import { WorkspaceMCPError } from "./errors.js";
+import { IDEConnectError } from "./errors.js";
 
 describe("withDeadline", () => {
   it("resolves when operation finishes before deadline", async () => {
@@ -9,7 +9,7 @@ describe("withDeadline", () => {
     assert.equal(res, "ok");
   });
 
-  it("rejects with TIMEOUT WorkspaceMCPError when operation exceeds deadline", async () => {
+  it("rejects with TIMEOUT IDEConnectError when operation exceeds deadline", async () => {
     await assert.rejects(
       () =>
         withDeadline("git_status", 25, async () => {
@@ -17,7 +17,7 @@ describe("withDeadline", () => {
           return "late";
         }),
       (err: unknown) => {
-        assert.ok(err instanceof WorkspaceMCPError);
+        assert.ok(err instanceof IDEConnectError);
         assert.equal(err.code, "TIMEOUT");
         assert.match(err.message, /Tool git_status timed out after/);
         return true;

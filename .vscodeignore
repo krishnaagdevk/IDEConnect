@@ -14,7 +14,7 @@ tsconfig.json
 **/.env.example
 *.vsix
 **/*.zip
-workspace-mcp-landing-page.zip
+ide-connect-landing-page.zip
 **/*.test.ts
 node_modules/@resvg/**
 node_modules/esbuild/**

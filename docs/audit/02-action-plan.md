@@ -1,4 +1,4 @@
-# WorkspaceMCP — Action Plan
+# IDEConnect — Action Plan
 
 42 tasks in 5 phases. Findings are in [01-audit-report.md](01-audit-report.md). Each task file holds the full task and a self-contained Gemini work order.
 
@@ -69,7 +69,7 @@ This order satisfies every dependency:
 | LB-P0-T03 | Require approval for check scripts and process input | M | P0-T02 | 17, 23 |
 | LB-P0-T04 | Stop sensitive content leaking through edit errors and filename case | S | P0-T01 | 29, 30 |
 | LB-P0-T05 | User-editable sensitive rules with hard deny and audit entries | M | P0-T04 | 31, 34, 35 |
-| LB-P0-T06 | Redact modern secret formats and WorkspaceMCP's own tokens | S | P0-T01 | 32 |
+| LB-P0-T06 | Redact modern secret formats and IDEConnect's own tokens | S | P0-T01 | 32 |
 | LB-P0-T07 | Make each approval apply to exactly one operation | M | P0-T01 | 18, 19, 25, 28 |
 | LB-P0-T08 | Approval flood resistance and cooldown | M | P0-T07 | 24 |
 | LB-P0-T09 | Never apply a change after the call timed out | M | P0-T07 | 20, 27 |
@@ -211,7 +211,7 @@ Not audited: `src/agent/` (built-in agent view), `src/history/ui/`, `src/ui/conn
 
 **Before you start**
 
-- Keep WorkspaceMCP on **localhost only** until Phase 0 is merged. If Gemini works through WorkspaceMCP on this very repository, it is using the vulnerable build to patch itself: stay in `ask` mode, keep Turbo off, never use "Approve All". Safer: attach the files to Gemini and apply changes yourself, or use Gemini CLI locally.
+- Keep IDEConnect on **localhost only** until Phase 0 is merged. If Gemini works through IDEConnect on this very repository, it is using the vulnerable build to patch itself: stay in `ask` mode, keep Turbo off, never use "Approve All". Safer: attach the files to Gemini and apply changes yourself, or use Gemini CLI locally.
 - Make a branch per task. Commit only after `npm run typecheck` and `npm test` pass.
 - Build and install the extension after Phase 0 (`npm run compile`, then package) so the fixes are what you actually run.
 

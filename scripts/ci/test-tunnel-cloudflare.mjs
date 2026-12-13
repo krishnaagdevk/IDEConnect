@@ -37,7 +37,7 @@ if (check.status !== 0) {
 const log = createCiLogger();
 const server = http.createServer((_req, res) => {
   res.writeHead(200, { "Content-Type": "text/plain" });
-  res.end("workspacemcp-ci-ok");
+  res.end("ideconnect-ci-ok");
 });
 
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -71,7 +71,7 @@ try {
       intervalMs: isDarwinCi ? 5000 : 3000,
       requestTimeoutMs: 30_000,
       fetchInit: {
-        headers: { "User-Agent": "WorkspaceMCP-CI/1.0 (+https://github.com/krishnaagarwal/workspace-mcp)" },
+        headers: { "User-Agent": "IDEConnect-CI/1.0 (+https://github.com/krishnaagarwal/ide-connect)" },
       },
       isOk: (res) => res.status < 500,
     }),

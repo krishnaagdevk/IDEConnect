@@ -27,8 +27,8 @@ export function isIgnoredTempOrPackageFile(fileName: string): boolean {
   const lower = fileName.toLowerCase();
   return (
     lower.endsWith(".vsix") ||
-    (lower.startsWith(".workspacemcp-") && lower.endsWith(".tmp")) ||
-    (lower.includes(".workspacemcp.") && lower.endsWith(".tmp"))
+    (lower.startsWith(".ideconnect-") && lower.endsWith(".tmp")) ||
+    (lower.includes(".ideconnect.") && lower.endsWith(".tmp"))
   );
 }
 

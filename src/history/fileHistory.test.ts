@@ -97,7 +97,7 @@ describe("FileHistoryStore & 3-way hunk revert", () => {
     }
   });
 
-  it("maps decoration ranges and formats workspacemcp-rev URIs", () => {
+  it("maps decoration ranges and formats ideconnect-rev URIs", () => {
     const after = ["a", "b", "c", "d"].join("\n");
     const current = ["header", "a", "b", "c", "d"].join("\n");
     const ranges = computeAiEditedLineRanges(after, current, [
@@ -106,6 +106,6 @@ describe("FileHistoryStore & 3-way hunk revert", () => {
     assert.deepEqual(ranges, [{ startLine: 3, endLine: 3, hunkIndex: 0 }]);
 
     const uri = buildRevisionUriString("proj1", "abc123", "src/a.ts");
-    assert.ok(uri.startsWith("workspacemcp-rev:/src%2Fa.ts?project=proj1&hash=abc123"));
+    assert.ok(uri.startsWith("ideconnect-rev:/src%2Fa.ts?project=proj1&hash=abc123"));
   });
 });

@@ -14,7 +14,7 @@ const manifest = JSON.parse(
 const { version, packages } = manifest;
 const specs = packages.map((name) => `${name}@${version}`);
 
-console.log(`[WorkspaceMCP] Installing ${specs.length} ngrok platform packages @ ${version}…`);
+console.log(`[IDEConnect] Installing ${specs.length} ngrok platform packages @ ${version}…`);
 
 const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
 const result = spawnSync(
@@ -24,8 +24,8 @@ const result = spawnSync(
 );
 
 if (result.status !== 0) {
-  console.error("[WorkspaceMCP] Failed to install ngrok platform packages.");
+  console.error("[IDEConnect] Failed to install ngrok platform packages.");
   process.exit(result.status ?? 1);
 }
 
-console.log("[WorkspaceMCP] ngrok platform packages installed.");
+console.log("[IDEConnect] ngrok platform packages installed.");

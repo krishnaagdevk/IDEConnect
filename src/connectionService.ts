@@ -49,8 +49,8 @@ import {
   type HubConnectionInfo,
 } from "./hub/hubClient.js";
 
-const AUTONOMY_BEFORE_TURBO_KEY = "workspacemcp.autonomyBeforeTurbo";
-const AUTONOMY_NOTICE_KEY = "workspacemcp.autonomyNoticeHandled";
+const AUTONOMY_BEFORE_TURBO_KEY = "ideconnect.autonomyBeforeTurbo";
+const AUTONOMY_NOTICE_KEY = "ideconnect.autonomyNoticeHandled";
 
 const SETUP_DOCS_URL =
   "https://ngrok.com/docs/guides/other-guides/using-ngrok-with-vs-code/#install-ngrok";
@@ -100,7 +100,7 @@ export class ConnectionService {
   ) {
     this.context = context;
     this.services = services;
-    this.log = new Logger("WorkspaceMCP");
+    this.log = new Logger("IDEConnect");
     this.statusBar = statusBar;
     this.panel = panel;
     context.subscriptions.push(this.log);
@@ -159,7 +159,7 @@ export class ConnectionService {
     const ended = (await this.services.processes?.stopOwned(chatId)) ?? 0;
     this.auditChat("chat.stop", chat.clientName);
     void vscode.window.showInformationMessage(
-      `WorkspaceMCP: stopped ${chat.clientName}. ${ended} running process${ended === 1 ? "" : "es"} ended.`,
+      `IDEConnect: stopped ${chat.clientName}. ${ended} running process${ended === 1 ? "" : "es"} ended.`,
     );
   }
 
@@ -186,11 +186,9 @@ export class ConnectionService {
       projectSlug: this.projectSlug,
       projectExposed: this.hubExposed,
       hasProjectToken: this.hasProjectToken,
-      hubEnabled: vscode.workspace
-        .getConfiguration("workspacemcp")
-        .get<boolean>("hub.enabled", true),
+      hubEnabled: vscode.workspace.getConfiguration("ideconnect").get<boolean>("hub.enabled", true),
       routeRootToFocusedWindow: vscode.workspace
-        .getConfiguration("workspacemcp")
+        .getConfiguration("ideconnect")
         .get<boolean>("hub.routeRootToFocusedWindow", false),
       turboMode: this.isTurboMode(),
       lastEditedFile: this.services.editHistory.peekLatest()?.path,
@@ -254,11 +252,11 @@ export class ConnectionService {
   }
 
   /**
-   * Turbo Mode = "never prompt". It is a view over `workspacemcp.autonomy` (the single source of
+   * Turbo Mode = "never prompt". It is a view over `ideconnect.autonomy` (the single source of
    * truth, `workspace-auto` by default), plus the legacy `turboMode` flag.
    */
   isTurboMode(): boolean {
-    const cfg = vscode.workspace.getConfiguration("workspacemcp");
+    const cfg = vscode.workspace.getConfiguration("ideconnect");
     const autonomy = cfg.get<string>("autonomy", "ask");
     return (
       autonomy === "full" || autonomy === "unrestricted" || cfg.get<boolean>("turboMode", false)
@@ -276,7 +274,7 @@ export class ConnectionService {
     }
     if (on && this.turboOffAt === undefined) {
       const minutes = vscode.workspace
-        .getConfiguration("workspacemcp")
+        .getConfiguration("ideconnect")
         .get<number>("turbo.autoOffMinutes", 0);
       if (Number.isFinite(minutes) && minutes > 0) {
         this.turboOffAt = Date.now() + minutes * 60_000;
@@ -302,7 +300,7 @@ export class ConnectionService {
 
   async toggleTurboMode(): Promise<boolean> {
     const next = !this.isTurboMode();
-    const cfg = vscode.workspace.getConfiguration("workspacemcp");
+    const cfg = vscode.workspace.getConfiguration("ideconnect");
     try {
       if (next) {
         await this.context.globalState.update(
@@ -323,7 +321,7 @@ export class ConnectionService {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       this.log.error(`Failed to change Turbo Mode: ${message}`);
-      vscode.window.showErrorMessage(`WorkspaceMCP: could not change Turbo Mode (${message}).`);
+      vscode.window.showErrorMessage(`IDEConnect: could not change Turbo Mode (${message}).`);
       return this.isTurboMode();
     }
     void this.services.audit
@@ -339,8 +337,8 @@ export class ConnectionService {
     this.panel.update();
     vscode.window.showInformationMessage(
       next
-        ? "WorkspaceMCP Turbo Mode ON: agents run without approval prompts."
-        : "WorkspaceMCP Turbo Mode OFF: approval prompts restored.",
+        ? "IDEConnect Turbo Mode ON: agents run without approval prompts."
+        : "IDEConnect Turbo Mode OFF: approval prompts restored.",
     );
     return next;
   }
@@ -350,12 +348,12 @@ export class ConnectionService {
    * deletes now ask first. The flag is set up front (also on fresh installs) so it never repeats.
    */
   async maybeShowAutonomyNotice(): Promise<void> {
-    const cfg = vscode.workspace.getConfiguration("workspacemcp");
+    const cfg = vscode.workspace.getConfiguration("ideconnect");
     const gs = this.context.globalState;
     const show = shouldShowAutonomyNotice({
       explicitlySet: cfg.inspect("autonomy")?.globalValue !== undefined,
       legacyTurbo: cfg.get<boolean>("turboMode", false),
-      completedSetup: gs.get<boolean>("workspacemcp.hasCompletedSetup", false),
+      completedSetup: gs.get<boolean>("ideconnect.hasCompletedSetup", false),
       alreadyHandled: gs.get<boolean>(AUTONOMY_NOTICE_KEY, false),
     });
     if (gs.get<boolean>(AUTONOMY_NOTICE_KEY, false) !== true) {
@@ -367,7 +365,7 @@ export class ConnectionService {
     const timeoutMs = cfg.get<number>("approvalTimeoutMs", 45_000);
     const secs = Math.round(timeoutMs / 1000);
     const choice = await vscode.window.showInformationMessage(
-      "WorkspaceMCP now asks before AI chats run commands or delete files. File edits still apply automatically." +
+      "IDEConnect now asks before AI chats run commands or delete files. File edits still apply automatically." +
         (secs > 0 ? ` A prompt you don't answer in ${secs} seconds is refused.` : ""),
       "Keep no prompts (Turbo)",
       "OK",
@@ -384,7 +382,7 @@ export class ConnectionService {
   async openLocalConnector(): Promise<void> {
     const url = this.localConnectorUrl ?? this.connectorUrl;
     if (!url) {
-      vscode.window.showWarningMessage("WorkspaceMCP is not running. Start WorkspaceMCP first.");
+      vscode.window.showWarningMessage("IDEConnect is not running. Start IDEConnect first.");
       return;
     }
     await vscode.env.openExternal(vscode.Uri.parse(url));
@@ -397,7 +395,7 @@ export class ConnectionService {
 
     const folders = vscode.workspace.workspaceFolders;
     if (!folders?.length) {
-      this.lastError = "WorkspaceMCP requires an opened folder/workspace.";
+      this.lastError = "IDEConnect requires an opened folder/workspace.";
       vscode.window.showErrorMessage(this.lastError);
       this.statusBar.setStatus("error", this.lastError);
       return;
@@ -415,7 +413,7 @@ export class ConnectionService {
       await this.services.auth.ensureToken();
       await this.services.bindWorkspace(folders);
 
-      const config = vscode.workspace.getConfiguration("workspacemcp");
+      const config = vscode.workspace.getConfiguration("ideconnect");
       const publicEnabled = config.get<boolean>("ngrok.enabled", true);
       const publicProvider = config.get<PublicTunnelProvider>("public.provider", "ngrok");
       const authtoken = await resolveNgrokAuthtokenSecure(
@@ -423,7 +421,7 @@ export class ConnectionService {
         config.get<string>("ngrok.authtoken", ""),
       );
 
-      this.log.info("WorkspaceMCP starting…");
+      this.log.info("IDEConnect starting…");
       if (publicEnabled) {
         this.log.info(`Public HTTPS tunnel: ${publicProvider}`);
       }
@@ -452,7 +450,7 @@ export class ConnectionService {
       const hubSecret = hubEnabled ? await getOrCreateHubSecret() : undefined;
 
       const savedPort = this.context.globalState.get<number>(
-        `workspacemcp.lastPort.${this.projectSlug}`,
+        `ideconnect.lastPort.${this.projectSlug}`,
         0,
       );
       const preferredPort = configuredPort > 0 ? configuredPort : savedPort;
@@ -464,11 +462,11 @@ export class ConnectionService {
         hubEnabled && configuredSessionMode === "stateful" ? "stateless" : configuredSessionMode;
       if (hubEnabled && configuredSessionMode === "stateful") {
         this.log.warn(
-          "Stateless mode is required when WorkspaceMCP Hub is active; using stateless mode.",
+          "Stateless mode is required when IDEConnect Hub is active; using stateless mode.",
         );
       }
       this.hubExposed = this.context.globalState.get<boolean>(
-        `workspacemcp.exposed.${this.projectSlug}`,
+        `ideconnect.exposed.${this.projectSlug}`,
         true,
       );
       const projectIdentity = { slug: this.projectSlug, name: primaryFolder.name };
@@ -477,12 +475,12 @@ export class ConnectionService {
       const toolProfile = explicitToolProfile(config);
       if (publicEnabled && !requireAuth) {
         const msg =
-          "Refusing to start a public tunnel with MCP authentication disabled. Enable workspacemcp.mcp.requireAuth first.";
+          "Refusing to start a public tunnel with MCP authentication disabled. Enable ideconnect.mcp.requireAuth first.";
         this.lastError = msg;
         this.log.error(msg);
         this.statusBar.setStatus("error", msg);
         this.panel.update();
-        void vscode.window.showErrorMessage(`WorkspaceMCP: ${msg}`);
+        void vscode.window.showErrorMessage(`IDEConnect: ${msg}`);
         return;
       }
 
@@ -525,7 +523,7 @@ export class ConnectionService {
       }
       if (configuredPort === 0) {
         void this.context.globalState.update(
-          `workspacemcp.lastPort.${this.projectSlug}`,
+          `ideconnect.lastPort.${this.projectSlug}`,
           this.mcp.port,
         );
       }
@@ -594,7 +592,7 @@ export class ConnectionService {
           });
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : String(err);
-          hubFailure = `WorkspaceMCP Hub error: ${message}.`;
+          hubFailure = `IDEConnect Hub error: ${message}.`;
           this.log.error(hubFailure);
         }
       }
@@ -652,7 +650,7 @@ export class ConnectionService {
       await this.stopInternal();
       this.statusBar.setStatus("error", message);
       this.panel.update();
-      vscode.window.showErrorMessage(`WorkspaceMCP failed to start: ${message}`);
+      vscode.window.showErrorMessage(`IDEConnect failed to start: ${message}`);
     } finally {
       this.starting = false;
     }
@@ -668,7 +666,7 @@ export class ConnectionService {
     if (!url) {
       return;
     }
-    const key = "workspacemcp.lastPublicUrl";
+    const key = "ideconnect.lastPublicUrl";
     const previous = this.context.globalState.get<string>(key);
     void this.context.globalState.update(key, url);
     if (!detectUrlChange(previous, url)) {
@@ -734,7 +732,7 @@ export class ConnectionService {
               this.statusBar.setStatus("local", this.localConnectorUrl);
             }
             this.panel.update();
-            void vscode.window.showWarningMessage(`WorkspaceMCP: ${this.lastWarning}`);
+            void vscode.window.showWarningMessage(`IDEConnect: ${this.lastWarning}`);
           },
         );
         this.connectorUrl = this.tunnel.connectorUrl;
@@ -796,8 +794,8 @@ export class ConnectionService {
     this.panel.update();
 
     const headline = publicTunnel
-      ? `WorkspaceMCP connected (public): ${url}`
-      : `WorkspaceMCP running locally: ${url}`;
+      ? `IDEConnect connected (public): ${url}`
+      : `IDEConnect running locally: ${url}`;
 
     const actions = publicTunnel
       ? ["Copy URL", "Show panel", "Open local URL"]
@@ -822,7 +820,7 @@ export class ConnectionService {
         : ["Configure ngrok", "Open ngrok docs"];
       vscode.window.showWarningMessage(this.lastWarning, ...warnActions).then((c) => {
         if (c === "Configure ngrok") {
-          void vscode.commands.executeCommand("workspacemcp.configureNgrok");
+          void vscode.commands.executeCommand("ideconnect.configureNgrok");
         } else if (c === "Copy new Gemini config") {
           void this.copyClientConfig("gemini");
         } else if (c === "Open ngrok docs") {
@@ -842,7 +840,7 @@ export class ConnectionService {
     this.lastWarning = undefined;
     this.statusBar.setStatus("stopped");
     this.panel.update();
-    this.log.info("WorkspaceMCP stopped by user");
+    this.log.info("IDEConnect stopped by user");
   }
 
   async restart(): Promise<void> {
@@ -852,13 +850,13 @@ export class ConnectionService {
 
   async copyConnectorUrl(): Promise<void> {
     if (!this.connectorUrl) {
-      vscode.window.showWarningMessage("WorkspaceMCP is not connected. Start WorkspaceMCP first.");
+      vscode.window.showWarningMessage("IDEConnect is not connected. Start IDEConnect first.");
       return;
     }
     await vscode.env.clipboard.writeText(this.connectorUrl);
     this.urlChanged = false;
     this.panel.update();
-    vscode.window.showInformationMessage("WorkspaceMCP connector URL copied to clipboard.");
+    vscode.window.showInformationMessage("IDEConnect connector URL copied to clipboard.");
   }
 
   private async resolvePreferredClientToken(): Promise<string | undefined> {
@@ -940,7 +938,7 @@ export class ConnectionService {
     }
     const url = profileUrl(this.connectorUrl, options.profile);
     const requireAuth = vscode.workspace
-      .getConfiguration("workspacemcp")
+      .getConfiguration("ideconnect")
       .get<boolean>("mcp.requireAuth", true);
     if (!options.useUrlToken || !requireAuth) {
       return url;
@@ -968,7 +966,7 @@ export class ConnectionService {
 
   async copyAuthenticatedConnectorUrl(): Promise<void> {
     if (!this.connectorUrl) {
-      vscode.window.showWarningMessage("WorkspaceMCP is not connected. Start WorkspaceMCP first.");
+      vscode.window.showWarningMessage("IDEConnect is not connected. Start IDEConnect first.");
       return;
     }
     const urlRecord = await this.services.auth.getOrCreateUrlToken("URL Connector", "full");
@@ -983,7 +981,7 @@ export class ConnectionService {
   /** Copies a full self-contained setup prompt for AI chatbots (ChatGPT, Claude, Gemini, Kimi, etc.). */
   async copySetupPrompt(): Promise<void> {
     if (!this.connectorUrl) {
-      vscode.window.showWarningMessage("WorkspaceMCP is not connected. Start WorkspaceMCP first.");
+      vscode.window.showWarningMessage("IDEConnect is not connected. Start IDEConnect first.");
       return;
     }
     const { readHubRegistry } = await import("./hub/registry.js");
@@ -1011,25 +1009,25 @@ export class ConnectionService {
   /** Copies a ready-to-paste MCP config snippet for the specified client. */
   async copyClientConfig(target: McpClientConfigTarget): Promise<void> {
     if (!this.connectorUrl) {
-      vscode.window.showWarningMessage("WorkspaceMCP is not connected. Start WorkspaceMCP first.");
+      vscode.window.showWarningMessage("IDEConnect is not connected. Start IDEConnect first.");
       return;
     }
 
     const requireAuth = vscode.workspace
-      .getConfiguration("workspacemcp")
+      .getConfiguration("ideconnect")
       .get<boolean>("mcp.requireAuth", true);
     let token: string | undefined;
 
     if (requireAuth) {
       token = await this.resolvePreferredClientToken();
       if (!token) {
-        vscode.window.showWarningMessage("WorkspaceMCP authentication token is not available.");
+        vscode.window.showWarningMessage("IDEConnect authentication token is not available.");
         return;
       }
     }
 
     const meta = CLIENT_CONFIG_META[target];
-    const config = vscode.workspace.getConfiguration("workspacemcp");
+    const config = vscode.workspace.getConfiguration("ideconnect");
     const geminiTrust =
       target === "gemini" ? config.get<boolean>("clients.geminiTrust", false) : undefined;
     const configText = buildClientMcpConfig(target, {
@@ -1051,14 +1049,14 @@ export class ConnectionService {
   /** Copies a low-token Gemini CLI MCP config snippet with includeTools scoped to the lite profile. */
   async copyGeminiLowTokenConfig(): Promise<void> {
     if (!this.connectorUrl) {
-      vscode.window.showWarningMessage("WorkspaceMCP is not connected. Start WorkspaceMCP first.");
+      vscode.window.showWarningMessage("IDEConnect is not connected. Start IDEConnect first.");
       return;
     }
-    const config = vscode.workspace.getConfiguration("workspacemcp");
+    const config = vscode.workspace.getConfiguration("ideconnect");
     const requireAuth = config.get<boolean>("mcp.requireAuth", true);
     const token = requireAuth ? await this.resolvePreferredClientToken() : undefined;
     if (requireAuth && !token) {
-      vscode.window.showWarningMessage("WorkspaceMCP authentication token is not available.");
+      vscode.window.showWarningMessage("IDEConnect authentication token is not available.");
       return;
     }
     const configText = buildClientMcpConfig("gemini", {
@@ -1098,27 +1096,25 @@ export class ConnectionService {
     await vscode.workspace.fs.writeFile(uri, Buffer.from(buildGeminiMdTemplate(), "utf8"));
     const doc = await vscode.workspace.openTextDocument(uri);
     await vscode.window.showTextDocument(doc, { preview: true });
-    vscode.window.showInformationMessage(
-      "Created GEMINI.md with WorkspaceMCP best-practice rules.",
-    );
+    vscode.window.showInformationMessage("Created GEMINI.md with IDEConnect best-practice rules.");
   }
 
-  /** Exports a ready-to-upload `vscode-workspacemcp.kplugin` bundle for Kimi. */
+  /** Exports a ready-to-upload `vscode-ideconnect.kplugin` bundle for Kimi. */
   async exportKimiPlugin(): Promise<void> {
     if (!this.connectorUrl) {
-      vscode.window.showWarningMessage("WorkspaceMCP is not connected. Start WorkspaceMCP first.");
+      vscode.window.showWarningMessage("IDEConnect is not connected. Start IDEConnect first.");
       return;
     }
 
     const requireAuth = vscode.workspace
-      .getConfiguration("workspacemcp")
+      .getConfiguration("ideconnect")
       .get<boolean>("mcp.requireAuth", true);
     let token: string | undefined;
 
     if (requireAuth) {
       token = await this.resolvePreferredClientToken();
       if (!token) {
-        vscode.window.showWarningMessage("WorkspaceMCP authentication token is not available.");
+        vscode.window.showWarningMessage("IDEConnect authentication token is not available.");
         return;
       }
     }
@@ -1134,13 +1130,13 @@ export class ConnectionService {
           },
           {
             label: "OAuth 2.1 (No token in manifest)",
-            description: "Uses bare /mcp URL so Kimi discovers WorkspaceMCP OAuth endpoints",
+            description: "Uses bare /mcp URL so Kimi discovers IDEConnect OAuth endpoints",
             mode: "oauth" as const,
           },
         ],
         {
           title: "Export Kimi Plugin (.kplugin)",
-          placeHolder: "Choose how Kimi should authenticate to WorkspaceMCP",
+          placeHolder: "Choose how Kimi should authenticate to IDEConnect",
         },
       );
       if (!picked) {
@@ -1150,7 +1146,7 @@ export class ConnectionService {
     }
 
     const defaultUri = vscode.Uri.file(
-      path.join(os.homedir(), "Downloads", "vscode-workspacemcp.kplugin"),
+      path.join(os.homedir(), "Downloads", "vscode-ideconnect.kplugin"),
     );
     const saveUri = await vscode.window.showSaveDialog({
       defaultUri,
@@ -1222,12 +1218,12 @@ export class ConnectionService {
 
   async testConnection(): Promise<void> {
     if (!this.localConnectorUrl || !this.mcp) {
-      vscode.window.showWarningMessage("WorkspaceMCP is not running. Start WorkspaceMCP first.");
+      vscode.window.showWarningMessage("IDEConnect is not running. Start IDEConnect first.");
       return;
     }
 
     const requireAuth = vscode.workspace
-      .getConfiguration("workspacemcp")
+      .getConfiguration("ideconnect")
       .get<boolean>("mcp.requireAuth", true);
     const token = requireAuth ? await this.services.auth.getToken() : undefined;
     const headers: Record<string, string> = {
@@ -1241,7 +1237,7 @@ export class ConnectionService {
     const localResult = await probeMcpEndpoint(this.localConnectorUrl, headers);
     if (!localResult.ok) {
       vscode.window.showErrorMessage(
-        `WorkspaceMCP self-test failed (${localResult.layer ?? "local"}): ${localResult.error}`,
+        `IDEConnect self-test failed (${localResult.layer ?? "local"}): ${localResult.error}`,
       );
       return;
     }
@@ -1257,14 +1253,14 @@ export class ConnectionService {
       const tunnelResult = await probeMcpEndpoint(this.connectorUrl, headers);
       if (!tunnelResult.ok) {
         vscode.window.showWarningMessage(
-          `WorkspaceMCP self-test: ${parts[0]}, but ${tunnelResult.layer ?? "tunnel"} failed (${tunnelResult.error}).`,
+          `IDEConnect self-test: ${parts[0]}, but ${tunnelResult.layer ?? "tunnel"} failed (${tunnelResult.error}).`,
         );
         return;
       }
       parts.push(`Public tunnel OK (${tunnelResult.latencyMs}ms)`);
     }
 
-    vscode.window.showInformationMessage(`WorkspaceMCP self-test passed: ${parts.join(" · ")}`);
+    vscode.window.showInformationMessage(`IDEConnect self-test passed: ${parts.join(" · ")}`);
   }
 
   async dispose(): Promise<void> {
@@ -1344,7 +1340,7 @@ export class ConnectionService {
     this.log.warn("Public tunnel health check failed; restarting tunnel…");
 
     try {
-      const config = vscode.workspace.getConfiguration("workspacemcp");
+      const config = vscode.workspace.getConfiguration("ideconnect");
       const hubEnabled = config.get<boolean>("hub.enabled", true);
       if (hubEnabled && this.projectSlug) {
         const publicProvider = config.get<PublicTunnelProvider>("public.provider", "ngrok");
@@ -1491,7 +1487,7 @@ export class ConnectionService {
           // Hub restarted or lost our entry; re-register
           const primaryFolder = vscode.workspace.workspaceFolders?.[0];
           if (primaryFolder) {
-            const config = vscode.workspace.getConfiguration("workspacemcp");
+            const config = vscode.workspace.getConfiguration("ideconnect");
             const sharedToken = await this.services.auth.getToken();
             const projectToken = await this.services.auth.getProjectToken(this.projectSlug);
             const namedValues = await this.services.auth.listNamedTokenValues();
@@ -1553,7 +1549,7 @@ export class ConnectionService {
     }
     this.hubExposed = !this.hubExposed;
     await this.context.globalState.update(
-      `workspacemcp.exposed.${this.projectSlug}`,
+      `ideconnect.exposed.${this.projectSlug}`,
       this.hubExposed,
     );
     if (this.hub) {

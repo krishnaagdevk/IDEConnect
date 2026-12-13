@@ -1,4 +1,4 @@
-# WorkspaceMCP Agent Eval Harness
+# IDEConnect Agent Eval Harness
 
 30 self-contained coding tasks across 7 categories:
 - Fix failing test

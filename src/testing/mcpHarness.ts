@@ -94,7 +94,7 @@ export class McpTestHarness {
     resetVscodeTestState();
     PermissionManager.resetForTests();
 
-    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "workspacemcp-harness-"));
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "ideconnect-harness-"));
     const workspaceDir = path.join(rootDir, "workspace");
     const storageDir = path.join(rootDir, "storage");
     fs.mkdirSync(workspaceDir, { recursive: true });
@@ -102,7 +102,7 @@ export class McpTestHarness {
 
     if (options.config) {
       for (const [key, value] of Object.entries(options.config)) {
-        setTestConfig("workspacemcp", key, value);
+        setTestConfig("ideconnect", key, value);
       }
     }
 

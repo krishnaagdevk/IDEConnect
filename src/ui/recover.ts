@@ -30,23 +30,23 @@ export async function runRecover(service: ConnectionService): Promise<void> {
   items.push({ label: "Look back", kind: vscode.QuickPickItemKind.Separator });
   items.push({
     label: "$(history) History of the current file",
-    detail: "Every version WorkspaceMCP saved for the file you have open",
+    detail: "Every version IDEConnect saved for the file you have open",
     run: async () => {
-      await vscode.commands.executeCommand("workspacemcp.history.showForFile");
+      await vscode.commands.executeCommand("ideconnect.history.showForFile");
     },
   });
   items.push({
     label: "$(diff) Review all AI changes",
     detail: "See what chats changed in this workspace",
     run: async () => {
-      await vscode.commands.executeCommand("workspacemcp.reviewChanges");
+      await vscode.commands.executeCommand("ideconnect.reviewChanges");
     },
   });
   items.push({
     label: "$(list-flat) Audit log",
     detail: "Which chat did what, and what you allowed or denied",
     run: async () => {
-      await vscode.commands.executeCommand("workspacemcp.viewAuditLog");
+      await vscode.commands.executeCommand("ideconnect.viewAuditLog");
     },
   });
 

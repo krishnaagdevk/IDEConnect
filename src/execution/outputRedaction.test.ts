@@ -26,8 +26,8 @@ describe("outputRedaction", () => {
 
   it("redacts registered literal secrets", () => {
     clearLiteralSecrets();
-    registerLiteralSecret("my_live_workspacemcp_secret_value_123");
-    const out = redactSecrets("token is my_live_workspacemcp_secret_value_123 here");
+    registerLiteralSecret("my_live_ideconnect_secret_value_123");
+    const out = redactSecrets("token is my_live_ideconnect_secret_value_123 here");
     assert.equal(out, "token is [REDACTED] here");
     clearLiteralSecrets();
   });

@@ -115,7 +115,7 @@ describe("pausing one chat", () => {
         await h.services.auth.createNamedToken("Two", { scope: "full" }),
       ];
       const extra: Record<string, string> = hub
-        ? { "x-workspacemcp-hub-secret": "hub-secret-test" }
+        ? { "x-ideconnect-hub-secret": "hub-secret-test" }
         : {};
       const tool = async (who: number, name: string, args: Record<string, unknown>) => {
         const res = await fetch(h!.url, {
