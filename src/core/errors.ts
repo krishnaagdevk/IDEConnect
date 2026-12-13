@@ -26,6 +26,7 @@ export const ALL_WORKSPACEMCP_ERROR_CODES = [
   "TIMEOUT",
   "NOT_A_GIT_REPO",
   "CONTEXT_CONFLICT",
+  "CHAT_PAUSED",
 ] as const;
 
 export type WorkspaceMCPErrorCode = (typeof ALL_WORKSPACEMCP_ERROR_CODES)[number];
@@ -42,6 +43,8 @@ export class WorkspaceMCPError extends Error {
 
 export function nextStepForCode(code: WorkspaceMCPErrorCode): string {
   switch (code) {
+    case "CHAT_PAUSED":
+      return "Stop calling tools. Tell the user you are paused, summarise what is done and what is left, and wait for them to resume you in the WorkspaceMCP sidebar.";
     case "AUTHENTICATION_REQUIRED":
     case "AUTHENTICATION_FAILED":
       return "Re-copy your MCP config or token from the WorkspaceMCP sidebar in VS Code.";

@@ -98,7 +98,7 @@ Treat the MCP token like a password—especially in URLs (history, logs, screens
 
 ## MCP tools (60)
 
-All tools operate on the **authorized workspace** unless noted. File mutations and many commands require **explicit approval in VS Code**.
+All tools operate on the **authorized workspace** unless noted. Under the default `workspace-auto`, ordinary file edits apply without a prompt and safe-listed commands run unprompted; other commands, deletes and sensitive or config files **ask in VS Code** first. `ask` prompts for every change; `unrestricted` (Turbo) asks nothing.
 
 ### Workspace (27)
 
@@ -199,6 +199,15 @@ All tools operate on the **authorized workspace** unless noted. File mutations a
 
 ---
 
+## Task view, Pause and Stop
+
+The sidebar's **Current task** card shows the goal, current step, checklist, last check and changed files that chats report with `update_project_context` (shared by the workspace, not per chat). Each row under **Connected chats** has **Pause** and **Stop**:
+
+- **Pause** refuses new tool calls from that chat, reads included, until you press Resume or the extension restarts. Calls already running finish, and open prompts can still be answered.
+- **Stop** also denies that chat's waiting approvals and ends the processes it owns. Files are not reverted.
+
+Limits: neither can stop the remote model thinking or replying. A row is one chat app on one token, so two tabs of the same app on the same token share it. Checks inside a running `apply_and_verify` finish on their own, and identical commands from two chats share one job (stopping the first chat ends it). A client can change its name, so this is not a security boundary; revoke its token for that.
+
 ## Security model (summary)
 
 - Paths are resolved under workspace roots with traversal and symlink checks.
@@ -235,6 +244,8 @@ Status bar shows **WorkspaceMCP: Local** (localhost) or **Connected** (public tu
 | Setting                                             | Default | Meaning                                                                               |
 | --------------------------------------------------- | ------- | ------------------------------------------------------------------------------------- |
 | `workspacemcp.mcp.requireAuth`                      | `true`  | Require MCP token on `/mcp`.                                                          |
+| `workspacemcp.autonomy`                             | `workspace-auto` | `workspace-auto` applies file edits and asks before commands, deletes and sensitive files; `ask` asks for every change; `unrestricted` (Turbo) never asks. |
+| `workspacemcp.approvalTimeoutMs`                    | `45000` | How long a prompt waits before it is refused (`0` = wait forever).                    |
 | `workspacemcp.ngrok.enabled`                        | `true`  | Expose MCP via ngrok, falling back to Cloudflare (see `workspacemcp.public.provider`); localhost if both fail. |
 | `workspacemcp.mcp.port`                             | `0`     | Local port (`0` = automatic).                                                         |
 | `workspacemcp.maxReadFileSize` / `maxWriteFileSize` | 5 MiB   | File tool limits.                                                                     |

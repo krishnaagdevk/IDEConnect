@@ -11,6 +11,7 @@ import { resolveSessionId } from "../audit/auditEngine.js";
 import type { AppServices } from "../core/appServices.js";
 import { WorkspaceMCPError, toolErrorFromWorkspaceMCP } from "../core/errors.js";
 import { contentSha256 } from "../filesystem/contentHash.js";
+import { extractBearerOrQueryToken } from "../hub/hubServer.js";
 import { resolveProjectRef } from "../hub/projectIdentity.js";
 import { readHubRegistry } from "../hub/registry.js";
 import { computeIdempotencyKey, IdempotencyStore } from "./idempotency.js";
@@ -44,6 +45,7 @@ import {
   extractAuthTokenFromHeaders,
   extractAuthTokenFromQueryWithParam,
   type TokenScope,
+  type TokenValidationResult,
 } from "../auth/authenticationManager.js";
 import { getRequestOrigin, McpOAuthHandler } from "../auth/oauthServer.js";
 
@@ -54,10 +56,15 @@ interface SessionEntry {
   tokenName?: string;
   lastActivityAt: number;
   inFlightRequests: number;
+  getChatId: () => string;
 }
 
 export interface McpSessionSummary {
   sessionId: string;
+  /** Pause/Stop key (client key plus token id); absent until the chat calls a tool. */
+  chatId?: string;
+  paused?: boolean;
+  lastTool?: string;
   clientName?: string;
   tokenName?: string;
   lastActivityAt: number;
@@ -144,6 +151,12 @@ export function isToolAllowedForScope(toolName: string, scope: TokenScope): bool
   return Boolean(def?.annotations?.readOnlyHint) || !EXECUTION_OR_NET_TOOLS.has(toolName);
 }
 
+function secretEquals(a: string, b: string): boolean {
+  const ba = Buffer.from(a, "utf8");
+  const bb = Buffer.from(b, "utf8");
+  return ba.length === bb.length && timingSafeEqual(ba, bb);
+}
+
 function resolvePackageVersion(): string {
   const candidates = [
     typeof __dirname !== "undefined" ? path.resolve(__dirname, "..", "package.json") : undefined,
@@ -205,6 +218,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
   ): {
     server: McpServer;
     setClientName: (name: string | undefined) => void;
+    getChatId: () => string;
   } => {
     const activeProfile = resolvedProfile ?? toolProfile;
     const server = new McpServer(
@@ -246,6 +260,11 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
     const resolveClientKey = (): string =>
       normalizeClientKey(sessionClientName ?? getMcpClientInfoName(server) ?? tokenName);
 
+    // The key above merges two chats that report the same clientInfo name on different tokens;
+    // Pause/Stop and process ownership add the token id so they stay apart.
+    const resolveChatId = (): string =>
+      tokenId ? `${resolveClientKey()}@${tokenId}` : resolveClientKey();
+
     const resolvePrincipalKey = (): string => {
       const baseToken = tokenId ?? "primary";
       const base = mcpSessionId ? `${baseToken}:${mcpSessionId}` : baseToken;
@@ -277,10 +296,12 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
       permissions,
       getClientLabel: resolveClientLabel,
       getClientKey: resolveClientKey,
+      getChatId: resolveChatId,
       onToolCall: (name) => {
         log.info(`MCP tool invoked: ${name}`);
         services.activeClients.touch({
           clientKey: resolveClientKey(),
+          chatId: resolveChatId(),
           clientName: resolveClientLabel(),
           tokenName,
           lastTool: name,
@@ -362,6 +383,35 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
             new WorkspaceMCPError(
               "USER_PERMISSION_DENIED",
               `Token scope '${tokenScope}' does not permit '${name}'.`,
+            ),
+          );
+        }
+        if (services.activeClients.isPaused(resolveChatId())) {
+          ctx.onToolCall?.(name);
+          services.activity.record({
+            timestamp: Date.now(),
+            tool: name,
+            client: resolveClientLabel(),
+            status: "DENIED",
+            durationMs: 0,
+            detail: "CHAT_PAUSED",
+          });
+          void services.audit
+            .record({
+              operation: name,
+              client: resolveClientLabel(),
+              result: "DENIED",
+              decision: "policy",
+              detail: "CHAT_PAUSED",
+              sessionId: sessionIdStorage.getStore()?.sessionId,
+              tokenId,
+              tokenName,
+            })
+            .catch(() => undefined);
+          return toolErrorFromWorkspaceMCP(
+            new WorkspaceMCPError(
+              "CHAT_PAUSED",
+              `The user paused this chat in VS Code, so '${name}' was not run.`,
             ),
           );
         }
@@ -597,6 +647,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
 
     return {
       server,
+      getChatId: resolveChatId,
       setClientName(name: string | undefined) {
         sessionClientName = name;
       },
@@ -606,10 +657,23 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
   const startSession = async (
     initializeBody?: unknown,
     tokenName?: string,
+    tokenScope?: TokenScope,
+    tokenId?: string,
+    pathProfile?: ToolProfile,
+    tokenProfile?: ToolProfile,
   ): Promise<StreamableHTTPServerTransport> => {
-    const { server, setClientName } = createMcpServer(tokenName);
-
     const clientFromInit = extractClientInfoName(initializeBody);
+    const { server, setClientName, getChatId } = createMcpServer(
+      tokenName,
+      tokenScope,
+      tokenId,
+      undefined,
+      pathProfile ??
+        tokenProfile ??
+        options.toolProfile ??
+        selectDefaultProfileForClient(clientFromInit ?? tokenName),
+    );
+
     if (clientFromInit) {
       setClientName(clientFromInit);
     }
@@ -629,6 +693,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
           tokenName,
           lastActivityAt: Date.now(),
           inFlightRequests: 0,
+          getChatId,
         });
         ensureSweepTimer();
         if (name) {
@@ -647,6 +712,25 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
 
     await server.connect(transport);
     return transport;
+  };
+
+  // Identity of a token the Hub already accepted. Project tokens live outside the named-token
+  // store; anything else this window does not know (e.g. another editor's token) is read-only.
+  const resolveForwardedIdentity = async (
+    token: string | undefined,
+    hubName: string,
+  ): Promise<TokenValidationResult> => {
+    const identity = await auth.resolveTokenIdentity(token);
+    if (identity.valid) {
+      return identity;
+    }
+    const slug = options.projectIdentity?.slug ?? workspace.roots[0]?.name;
+    const projectToken = slug ? await auth.getProjectToken(slug) : undefined;
+    if (token && projectToken && secretEquals(token, projectToken)) {
+      return { valid: true, tokenName: hubName, tokenId: `project:${slug}`, scope: "full" };
+    }
+    log.warn("Hub request token is unknown to this window; limiting it to read-only tools.");
+    return { valid: false, tokenName: hubName, scope: "read" };
   };
 
   const server = http.createServer(async (req, res) => {
@@ -792,18 +876,33 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
       let tokenScope: TokenScope = "full";
       let tokenId: string | undefined;
       let tokenProfile: ToolProfile | undefined;
+      const applyIdentity = (identity: TokenValidationResult): void => {
+        tokenName = identity.tokenName;
+        tokenScope = identity.scope ?? "full";
+        tokenId = identity.tokenId;
+        tokenProfile = identity.profile;
+      };
       const hubSecretHeader = req.headers["x-workspacemcp-hub-secret"];
       const hubSecretVal = Array.isArray(hubSecretHeader) ? hubSecretHeader[0] : hubSecretHeader;
       const isHubAuthenticated = Boolean(
-        options.hubSecret &&
-        hubSecretVal &&
-        hubSecretVal.length === options.hubSecret.length &&
-        timingSafeEqual(Buffer.from(hubSecretVal, "utf8"), Buffer.from(options.hubSecret, "utf8")),
+        options.hubSecret && hubSecretVal && secretEquals(hubSecretVal, options.hubSecret),
       );
       if (isHubAuthenticated) {
         const slugHeader = req.headers["x-workspacemcp-project-slug"];
         const slugVal = Array.isArray(slugHeader) ? slugHeader[0] : slugHeader;
         tokenName = slugVal ? `hub:${slugVal}` : "hub";
+        if (requireAuth) {
+          const identity = await resolveForwardedIdentity(
+            extractBearerOrQueryToken(req, url),
+            tokenName,
+          );
+          // Same notice as the direct branch: the master token came in the query, not a header.
+          // Only warns; allowPrimaryTokenInUrl is not enforced through the Hub.
+          if (identity.isPrimary && !extractBearerOrQueryToken(req, new URL("http://localhost"))) {
+            options.onPrimaryTokenInUrl?.();
+          }
+          applyIdentity(identity);
+        }
       } else if (requireAuth) {
         const allowPrimaryInUrl = (() => {
           try {
@@ -848,10 +947,7 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
           }
           options.onPrimaryTokenInUrl?.();
         }
-        tokenName = identity.tokenName;
-        tokenScope = identity.scope ?? "full";
-        tokenId = identity.tokenId;
-        tokenProfile = identity.profile;
+        applyIdentity(identity);
       }
 
       let body: unknown;
@@ -896,7 +992,14 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
               ? `MCP authentication succeeded (${tokenName})`
               : "MCP authentication succeeded",
           );
-          const transport = await startSession(body, tokenName);
+          const transport = await startSession(
+            body,
+            tokenName,
+            tokenScope,
+            tokenId,
+            pathProfile,
+            tokenProfile,
+          );
           await transport.handleRequest(req, res, body);
           return;
         }
@@ -1006,23 +1109,27 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
       tunnelHost = host;
     },
     listSessions() {
-      const stateful = [...sessions.entries()].map(([sessionId, entry]) => ({
-        sessionId,
-        clientName: entry.clientName,
-        tokenName: entry.tokenName,
-        lastActivityAt: entry.lastActivityAt,
-      }));
-      const seen = new Set(stateful.map((s) => normalizeClientKey(s.clientName ?? s.tokenName)));
-      const stateless = services.activeClients
-        .list()
-        .filter((c) => !seen.has(c.clientKey))
-        .map((c) => ({
-          sessionId: `client:${c.clientKey}`,
-          clientName: c.clientName,
-          tokenName: c.tokenName,
-          lastActivityAt: c.lastSeenAt,
+      // Chats that called a tool (both session modes), then stateful sessions that have not yet.
+      const active = services.activeClients.list();
+      const seen = new Set(active.map((c) => c.chatId));
+      const idle = [...sessions.entries()]
+        .filter(([, entry]) => !seen.has(entry.getChatId()))
+        .map(([sessionId, entry]) => ({
+          sessionId,
+          clientName: entry.clientName,
+          tokenName: entry.tokenName,
+          lastActivityAt: entry.lastActivityAt,
         }));
-      return [...stateful, ...stateless];
+      const called = active.map((c) => ({
+        sessionId: `client:${c.chatId}`,
+        chatId: c.chatId,
+        paused: c.paused,
+        lastTool: c.lastTool,
+        clientName: c.clientName,
+        tokenName: c.tokenName,
+        lastActivityAt: c.lastSeenAt,
+      }));
+      return [...called, ...idle];
     },
     async stop() {
       if (sweepTimer) {

@@ -92,3 +92,67 @@ describe("several chats on one token", () => {
     );
   });
 });
+
+describe("pausing one chat", () => {
+  let h: McpTestHarness | undefined;
+  afterEach(async () => {
+    await h?.dispose();
+    h = undefined;
+  });
+
+  for (const via of ["directly", "through the Hub"]) {
+    it(`refuses only that chat's calls until resumed (${via})`, async () => {
+      const hub = via === "through the Hub";
+      h = await McpTestHarness.create({
+        hubSecret: "hub-secret-test",
+        config: { autonomy: "unrestricted" },
+      });
+      const file = path.join(h.workspaceDir, "a.txt");
+      fs.writeFileSync(file, "v0\n", "utf8");
+      // Two chats with the same clientInfo name, told apart only by their token.
+      const tokens = [
+        await h.services.auth.createNamedToken("One", { scope: "full" }),
+        await h.services.auth.createNamedToken("Two", { scope: "full" }),
+      ];
+      const extra: Record<string, string> = hub
+        ? { "x-workspacemcp-hub-secret": "hub-secret-test" }
+        : {};
+      const tool = async (who: number, name: string, args: Record<string, unknown>) => {
+        const res = await fetch(h!.url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json, text/event-stream",
+            Authorization: `Bearer ${tokens[who].token}`,
+            "User-Agent": "same-ua",
+            ...extra,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name, arguments: args },
+          }),
+        });
+        return res.text();
+      };
+      const edit = { path: "a.txt", edits: [{ old_string: "v0", new_string: "v1" }] };
+
+      await tool(0, "read_file", { path: "a.txt" });
+      await tool(1, "read_file", { path: "a.txt" });
+      const chats = h.services.activeClients.list();
+      assert.equal(chats.length, 2);
+      const paused = chats.find((c) => c.tokenName === "One")!;
+      h.services.activeClients.setPaused(paused.chatId, true);
+
+      assert.match(await tool(0, "read_file", { path: "a.txt" }), /CHAT_PAUSED/);
+      assert.match(await tool(0, "edit_file", edit), /CHAT_PAUSED/);
+      assert.equal(fs.readFileSync(file, "utf8"), "v0\n");
+      assert.doesNotMatch(await tool(1, "read_file", { path: "a.txt" }), /CHAT_PAUSED/);
+
+      h.services.activeClients.setPaused(paused.chatId, false);
+      assert.doesNotMatch(await tool(0, "edit_file", edit), /CHAT_PAUSED|isError":true/);
+      assert.equal(fs.readFileSync(file, "utf8"), "v1\n");
+    });
+  }
+});

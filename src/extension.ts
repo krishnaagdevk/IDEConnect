@@ -527,6 +527,7 @@ async function ensureBoot(context: vscode.ExtensionContext): Promise<void> {
     );
     connectionService = new ConnectionService(context, appServices, statusBar, panel);
     panel.bindContext(context, connectionService);
+    void connectionService.maybeShowAutonomyNotice().catch(() => undefined);
 
     if (!workspaceListenersRegistered) {
       workspaceListenersRegistered = true;

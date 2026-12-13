@@ -66,7 +66,7 @@ function timingSafeEqualString(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function extractBearerOrQueryToken(req: http.IncomingMessage, url: URL): string | undefined {
+export function extractBearerOrQueryToken(req: http.IncomingMessage, url: URL): string | undefined {
   const authHeader = req.headers.authorization;
   const headerVal = Array.isArray(authHeader) ? authHeader[0] : authHeader;
   if (headerVal) {

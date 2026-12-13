@@ -405,3 +405,295 @@ describe("Phase 2 safety & workflow checks", () => {
     assert.equal(parsed.handoff?.automatic, false);
   });
 });
+
+describe("Token scope and identity through the Hub", () => {
+  const HUB_SECRET = "hub-secret-for-tests";
+  let harness: McpTestHarness | undefined;
+
+  afterEach(async () => {
+    await harness?.dispose();
+    harness = undefined;
+  });
+
+  async function post(
+    token: string,
+    method: string,
+    params: Record<string, unknown> = {},
+    headers: Record<string, string> = {},
+    query = "",
+  ) {
+    const res = await fetch(harness!.url + query, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "User-Agent": "same-agent/1.0",
+        ...(query ? {} : { Authorization: `Bearer ${token}` }),
+        ...headers,
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    const raw = await res.text();
+    const data = raw.startsWith("{") ? raw : (raw.match(/^data: (\{.*)$/m)?.[1] ?? "{}");
+    return { sessionId: res.headers.get("mcp-session-id"), payload: JSON.parse(data) };
+  }
+
+  const viaHub = {
+    "x-workspacemcp-hub-secret": HUB_SECRET,
+    "x-workspacemcp-project-slug": "test-workspace",
+  };
+  const edit = {
+    name: "edit_file",
+    arguments: { path: "a.txt", old_string: "before", new_string: "after" },
+  };
+  const read = { name: "read_file", arguments: { path: "a.txt" } };
+  const init = (name: string) => ({
+    protocolVersion: "2025-03-26",
+    capabilities: {},
+    clientInfo: { name, version: "1" },
+  });
+
+  async function create(sessionMode: "stateless" | "stateful" = "stateless") {
+    harness = await McpTestHarness.create({
+      hubSecret: HUB_SECRET,
+      sessionMode,
+      config: { autonomy: "unrestricted" },
+    });
+    const file = path.join(harness.workspaceDir, "a.txt");
+    fs.writeFileSync(file, "before\n", "utf8");
+    return { auth: harness.services.auth, content: () => fs.readFileSync(file, "utf8") };
+  }
+
+  async function assertReadOnly(token: string, headers: Record<string, string>, query = "") {
+    const listed = await post(token, "tools/list", {}, headers, query);
+    const names = listed.payload.result.tools.map((t: { name: string }) => t.name);
+    assert.ok(names.includes("read_file"));
+    assert.ok(!names.includes("edit_file"));
+    const readRes = await post(token, "tools/call", read, headers, query);
+    assert.match(JSON.stringify(readRes.payload), /before/);
+    await post(token, "tools/call", edit, headers, query);
+  }
+
+  it("keeps a read token read-only through the Hub, header or query", async () => {
+    const { auth, content } = await create();
+    const ro = await auth.createNamedToken("RO", { scope: "read" });
+    await assertReadOnly(ro.token, viaHub);
+    await assertReadOnly(ro.token, viaHub, `?access_token=${ro.token}`);
+    assert.equal(content(), "before\n");
+  });
+
+  it("lets full, primary and project tokens edit through the Hub", async () => {
+    const { auth, content } = await create();
+    const full = await auth.createNamedToken("Full", { scope: "full" });
+    const project = await auth.ensureProjectToken("test-workspace");
+    const cases: Array<[string, Record<string, string>]> = [
+      [full.token, viaHub],
+      // The Hub matches "bearer" case-insensitively, so the window must too.
+      [full.token, { ...viaHub, Authorization: `bearer ${full.token}` }],
+      [harness!.token, viaHub],
+      [project, viaHub],
+    ];
+    for (const [token, headers] of cases) {
+      fs.writeFileSync(path.join(harness!.workspaceDir, "a.txt"), "before\n", "utf8");
+      await post(token, "tools/call", read, headers);
+      await post(token, "tools/call", edit, headers);
+      assert.equal(content(), "after\n");
+    }
+  });
+
+  it("gives an unresolvable token read scope only", async () => {
+    const { content } = await create();
+    await assertReadOnly("local_from_another_editor", viaHub);
+    assert.equal(content(), "before\n");
+  });
+
+  it("applies the token profile through the Hub", async () => {
+    const { auth } = await create();
+    const tok = await auth.createNamedToken("Lite", { scope: "full" });
+    await auth.updateNamedToken(tok.id, { profile: "lite" });
+    const hub = await post(tok.token, "tools/list", {}, viaHub);
+    assert.equal(hub.payload.result.tools.length, 17);
+  });
+
+  // Covers the identity cache (token id + User-Agent) and the token-name fallback. Two tokens
+  // whose chats report the same clientInfo name still share a client key.
+  it("keeps two named tokens with one User-Agent apart through the Hub", async () => {
+    const { auth } = await create();
+    const a = await auth.createNamedToken("Alpha");
+    const b = await auth.createNamedToken("Beta");
+    const keys = () => harness!.services.activeClients.list().map((c) => c.clientKey);
+
+    await post(a.token, "tools/call", read, viaHub);
+    await post(b.token, "tools/call", read, viaHub);
+    assert.equal(new Set(keys()).size, 2);
+
+    await post(a.token, "initialize", init("first-chat"), viaHub);
+    await post(b.token, "initialize", init("second-chat"), viaHub);
+    await post(a.token, "tools/call", read, viaHub);
+    assert.ok(keys().some((k) => k.includes("first")));
+  });
+
+  for (const [label, hubHeaders] of [
+    ["directly", {}],
+    ["through the Hub", viaHub],
+  ] as const) {
+    it(`keeps a read token read-only in stateful mode ${label}`, async () => {
+      const { auth, content } = await create("stateful");
+      const ro = await auth.createNamedToken("RO", { scope: "read" });
+      const { sessionId } = await post(ro.token, "initialize", init("chat"), hubHeaders);
+      assert.ok(sessionId);
+      await assertReadOnly(ro.token, { ...hubHeaders, "mcp-session-id": sessionId });
+      assert.equal(content(), "before\n");
+    });
+  }
+});
+
+describe("start_session project rules", () => {
+  let harness: McpTestHarness;
+  afterEach(() => harness.dispose());
+
+  const boot = async () => {
+    const res = await harness.callTool("start_session", {});
+    assert.equal(res.isError ?? false, false);
+    const raw = res.content?.[res.content.length - 1]?.text ?? "";
+    return { raw, payload: JSON.parse(raw) };
+  };
+  const put = (name: string, content: string) =>
+    fs.writeFileSync(path.join(harness.workspaceDir, name), content, "utf8");
+
+  it("includes AGENTS.md with path and note, and omits the key without a file", async () => {
+    harness = await McpTestHarness.create();
+    assert.equal("project_rules" in (await boot()).payload, false);
+
+    put("AGENTS.md", "\n  Use tabs.  \n");
+    const { payload } = await boot();
+    assert.equal(payload.project_rules.path, "AGENTS.md");
+    assert.equal(payload.project_rules.text, "Use tabs.");
+    assert.match(payload.project_rules.note, /cannot grant permission/);
+    assert.doesNotMatch(payload.project_rules.note, /First part only/);
+  });
+
+  it("stays under 5000 chars with a huge rules file and many todos", async () => {
+    harness = await McpTestHarness.create();
+    put("AGENTS.md", '"a"\n'.repeat(5000));
+    await harness.services.context.updateContext({
+      todos: Array.from({ length: 30 }, (_, i) => `todo ${i} ${"x".repeat(400)}`),
+    });
+    const { raw, payload } = await boot();
+    assert.ok(raw.length < 5000, `start_session too large: ${raw.length}`);
+    assert.ok(payload.project_rules.text.length < 1500);
+    assert.match(
+      payload.project_rules.note,
+      /First part only \(\d+ chars in total\): read AGENTS\.md/,
+    );
+    assert.equal(payload.project_rules.note.match(/First part only/g).length, 1);
+  });
+
+  it("skips a hard-denied AGENTS.md for CLAUDE.md, without prompting", async () => {
+    harness = await McpTestHarness.create({
+      config: { "sensitive.denyPatterns": ["AGENTS.md"] },
+    });
+    put("AGENTS.md", "denied_canary");
+    put("CLAUDE.md", "fallback rules");
+    const { raw, payload } = await boot();
+    assert.equal(payload.project_rules.path, "CLAUDE.md");
+    assert.doesNotMatch(raw, /denied_canary/);
+    assert.equal(harness.prompts().length, 0);
+  });
+
+  it("does not return an AGENTS.md symlinked outside the root", async (t) => {
+    harness = await McpTestHarness.create();
+    const outside = path.join(harness.rootDir, "outside.md");
+    fs.writeFileSync(outside, "outside_canary", "utf8");
+    try {
+      fs.symlinkSync(outside, path.join(harness.workspaceDir, "AGENTS.md"), "file");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "EPERM") {
+        t.skip("symlinks need extra rights on this machine");
+        return;
+      }
+      throw err;
+    }
+    const { raw, payload } = await boot();
+    assert.equal("project_rules" in payload, false);
+    assert.doesNotMatch(raw, /outside_canary/);
+  });
+
+  it("returns the rules from the start_session prompt too", async () => {
+    harness = await McpTestHarness.create();
+    put("AGENTS.md", "prompt_rules_marker");
+    const res = await harness.rpc("prompts/get", { name: "start_session" });
+    assert.match(JSON.stringify(res), /prompt_rules_marker/);
+  });
+});
+
+describe("workspace-auto default and master token in URLs", () => {
+  let harness: McpTestHarness | undefined;
+  afterEach(async () => {
+    await harness?.dispose();
+    harness = undefined;
+  });
+
+  it("applies edits silently but asks before commands and deletes", async () => {
+    harness = await McpTestHarness.create({
+      toolProfile: "full",
+      config: { autonomy: "workspace-auto", "approvals.denyCooldownMs": 0 },
+    });
+    const file = path.join(harness.workspaceDir, "a.txt");
+    fs.writeFileSync(file, "before\n", "utf8");
+    await harness.callTool("read_file", { path: "a.txt" });
+
+    const edit = await harness.callTool("edit_file", {
+      path: "a.txt",
+      old_string: "before",
+      new_string: "after",
+    });
+    assert.equal(edit.isError ?? false, false);
+    assert.equal(harness.prompts().length, 0);
+
+    harness.scriptPrompts("Deny", "Deny");
+    const cmd = await harness.callTool("run_command", { command: "echo pwned > b.js" });
+    assert.equal(cmd.isError, true);
+    assert.equal(harness.prompts().length, 1);
+    const del = await harness.callTool("delete_file", { path: "a.txt" });
+    assert.equal(del.isError, true);
+    assert.equal(harness.prompts().length, 2);
+    assert.equal(fs.existsSync(file), true);
+  });
+
+  const rpc = (url: string, headers: Record<string, string>) =>
+    fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        ...headers,
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    }).then((r) => r.text());
+
+  for (const [label, hubHeaders] of [
+    ["directly", {}],
+    [
+      "through the Hub",
+      { "x-workspacemcp-hub-secret": "hub-secret-test", "x-workspacemcp-project-slug": "p" },
+    ],
+  ] as const) {
+    it(`reports a master token in the URL ${label}, not other tokens`, async () => {
+      let calls = 0;
+      harness = await McpTestHarness.create({
+        hubSecret: "hub-secret-test",
+        onPrimaryTokenInUrl: () => calls++,
+      });
+      const named = await harness.services.auth.createNamedToken("Named", { scope: "full" });
+      const bearer = (t: string) => ({ Authorization: `Bearer ${t}`, ...hubHeaders });
+
+      await rpc(`${harness.url}?access_token=${named.token}`, hubHeaders);
+      await rpc(harness.url, bearer(harness.token));
+      assert.equal(calls, 0);
+
+      await rpc(`${harness.url}?access_token=${harness.token}`, hubHeaders);
+      assert.equal(calls, 1);
+    });
+  }
+});

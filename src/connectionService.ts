@@ -6,6 +6,7 @@ import type { McpHttpServerHandle, McpSessionSummary } from "./mcp/server.js";
 import { detectUrlChange, restartProviderOrder } from "./tunnel/urlChange.js";
 import { probeMcpEndpoint } from "./mcp/selfTest.js";
 import type { ActivityBus } from "./audit/activityBus.js";
+import { PermissionManager } from "./security/permissionManager.js";
 import { resolveNgrokStaticDomain, staticDomainSource } from "./ngrok/config.js";
 import { ngrokAuthtokenSource, resolveNgrokAuthtokenSecure } from "./ngrok/secrets.js";
 import type { NgrokTunnelHandle } from "./ngrok/tunnel.js";
@@ -14,6 +15,7 @@ import { buildProviderOrder } from "./tunnel/providerOrder.js";
 import { workspaceFolderName } from "./workspace/filesystem.js";
 import { revertEditBatch } from "./workspace/undoExecutor.js";
 import { StatusBarController } from "./ui/statusBar.js";
+import { shouldShowAutonomyNotice, turboOffLevel } from "./ui/turboIndicator.js";
 import {
   ConnectorPanel,
   type ConnectorPanelState,
@@ -23,7 +25,7 @@ import type { AppServices } from "./core/appServices.js";
 import type { ToolPermissionStore } from "./security/toolPermissions.js";
 import { appendTokenToMcpUrl } from "./auth/authenticationManager.js";
 import { profileUrl } from "./ui/wizard/wizardLogic.js";
-import type { ToolProfile } from "./mcp/toolDefinitions.js";
+import { explicitToolProfile, type ToolProfile } from "./mcp/toolDefinitions.js";
 import {
   buildAiSetupPrompt,
   buildClientMcpConfig,
@@ -46,6 +48,9 @@ import {
   unregisterWindowFromHub,
   type HubConnectionInfo,
 } from "./hub/hubClient.js";
+
+const AUTONOMY_BEFORE_TURBO_KEY = "workspacemcp.autonomyBeforeTurbo";
+const AUTONOMY_NOTICE_KEY = "workspacemcp.autonomyNoticeHandled";
 
 const SETUP_DOCS_URL =
   "https://ngrok.com/docs/guides/other-guides/using-ngrok-with-vs-code/#install-ngrok";
@@ -124,6 +129,44 @@ export class ConnectionService {
 
   getConnectedSessions(): McpSessionSummary[] {
     return this.mcp?.listSessions() ?? [];
+  }
+
+  /** Pause/Resume one chat from the sidebar. Unknown ids are ignored. */
+  setChatPaused(chatId: string, on: boolean): void {
+    const chat = this.services.activeClients.list().find((c) => c.chatId === chatId);
+    if (!chat) {
+      return;
+    }
+    this.services.activeClients.setPaused(chatId, on);
+    if (!on) {
+      PermissionManager.resumeClient(chat.clientName);
+    }
+    this.auditChat(on ? "chat.pause" : "chat.resume", chat.clientName);
+  }
+
+  /** Pause, deny the chat's waiting approvals and kill the processes it owns. Files stay. */
+  async stopChat(chatId: string): Promise<void> {
+    const chat = this.services.activeClients.list().find((c) => c.chatId === chatId);
+    if (!chat) {
+      return;
+    }
+    this.services.activeClients.setPaused(chatId, true);
+    for (const p of PermissionManager.listPendingApprovals()) {
+      if (p.client === chat.clientName) {
+        PermissionManager.resolvePendingApproval(p.id, "deny");
+      }
+    }
+    const ended = (await this.services.processes?.stopOwned(chatId)) ?? 0;
+    this.auditChat("chat.stop", chat.clientName);
+    void vscode.window.showInformationMessage(
+      `WorkspaceMCP: stopped ${chat.clientName}. ${ended} running process${ended === 1 ? "" : "es"} ended.`,
+    );
+  }
+
+  private auditChat(operation: string, client: string): void {
+    void this.services.audit
+      .record({ operation, client, result: "ALLOWED", decision: "user-allow" })
+      .catch(() => undefined);
   }
 
   getPanelState(): ConnectorPanelState {
@@ -212,7 +255,7 @@ export class ConnectionService {
 
   /**
    * Turbo Mode = "never prompt". It is a view over `workspacemcp.autonomy` (the single source of
-   * truth, `unrestricted` by default), plus the legacy `turboMode` flag.
+   * truth, `workspace-auto` by default), plus the legacy `turboMode` flag.
    */
   isTurboMode(): boolean {
     const cfg = vscode.workspace.getConfiguration("workspacemcp");
@@ -261,9 +304,17 @@ export class ConnectionService {
     const next = !this.isTurboMode();
     const cfg = vscode.workspace.getConfiguration("workspacemcp");
     try {
+      if (next) {
+        await this.context.globalState.update(
+          AUTONOMY_BEFORE_TURBO_KEY,
+          cfg.get<string>("autonomy", "ask"),
+        );
+      }
       await cfg.update(
         "autonomy",
-        next ? "unrestricted" : "ask",
+        next
+          ? "unrestricted"
+          : turboOffLevel(this.context.globalState.get<string>(AUTONOMY_BEFORE_TURBO_KEY)),
         vscode.ConfigurationTarget.Global,
       );
       if (cfg.get<boolean>("turboMode", false)) {
@@ -292,6 +343,38 @@ export class ConnectionService {
         : "WorkspaceMCP Turbo Mode OFF: approval prompts restored.",
     );
     return next;
+  }
+
+  /**
+   * Once, for users who finished setup while the default was "no prompts": tell them commands and
+   * deletes now ask first. The flag is set up front (also on fresh installs) so it never repeats.
+   */
+  async maybeShowAutonomyNotice(): Promise<void> {
+    const cfg = vscode.workspace.getConfiguration("workspacemcp");
+    const gs = this.context.globalState;
+    const show = shouldShowAutonomyNotice({
+      explicitlySet: cfg.inspect("autonomy")?.globalValue !== undefined,
+      legacyTurbo: cfg.get<boolean>("turboMode", false),
+      completedSetup: gs.get<boolean>("workspacemcp.hasCompletedSetup", false),
+      alreadyHandled: gs.get<boolean>(AUTONOMY_NOTICE_KEY, false),
+    });
+    if (gs.get<boolean>(AUTONOMY_NOTICE_KEY, false) !== true) {
+      await gs.update(AUTONOMY_NOTICE_KEY, true);
+    }
+    if (!show) {
+      return;
+    }
+    const timeoutMs = cfg.get<number>("approvalTimeoutMs", 45_000);
+    const secs = Math.round(timeoutMs / 1000);
+    const choice = await vscode.window.showInformationMessage(
+      "WorkspaceMCP now asks before AI chats run commands or delete files. File edits still apply automatically." +
+        (secs > 0 ? ` A prompt you don't answer in ${secs} seconds is refused.` : ""),
+      "Keep no prompts (Turbo)",
+      "OK",
+    );
+    if (choice === "Keep no prompts (Turbo)" && !this.isTurboMode()) {
+      await this.toggleTurboMode();
+    }
   }
 
   showConnectorPanel(step?: PanelViewStep): void {
@@ -391,7 +474,7 @@ export class ConnectionService {
       const projectIdentity = { slug: this.projectSlug, name: primaryFolder.name };
 
       const requireAuth = config.get<boolean>("mcp.requireAuth", true);
-      const toolProfile = config.get<"lite" | "core" | "full">("toolProfile", "core");
+      const toolProfile = explicitToolProfile(config);
       if (publicEnabled && !requireAuth) {
         const msg =
           "Refusing to start a public tunnel with MCP authentication disabled. Enable workspacemcp.mcp.requireAuth first.";
@@ -417,6 +500,7 @@ export class ConnectionService {
           hubSecret,
           projectIdentity,
           onAuthChanged: () => this.syncAuthToHub(),
+          onPrimaryTokenInUrl: () => this.warnPrimaryTokenInUrl(),
         });
       } catch (err) {
         if (preferredPort > 0 && configuredPort === 0) {
@@ -433,6 +517,7 @@ export class ConnectionService {
             hubSecret,
             projectIdentity,
             onAuthChanged: () => this.syncAuthToHub(),
+            onPrimaryTokenInUrl: () => this.warnPrimaryTokenInUrl(),
           });
         } else {
           throw err;
@@ -865,6 +950,22 @@ export class ConnectionService {
     return appendTokenToMcpUrl(url, record.token);
   }
 
+  private primaryUrlWarned = false;
+
+  /** Once per VS Code session: a chat is using the master token in its URL. */
+  private warnPrimaryTokenInUrl(): void {
+    if (this.primaryUrlWarned) {
+      return;
+    }
+    this.primaryUrlWarned = true;
+    void vscode.window
+      .showWarningMessage(
+        "A chat is using your master token in its URL. Replace it with a separate URL you can revoke.",
+        "Copy safer URL",
+      )
+      .then((choice) => (choice ? this.copyAuthenticatedConnectorUrl() : undefined));
+  }
+
   async copyAuthenticatedConnectorUrl(): Promise<void> {
     if (!this.connectorUrl) {
       vscode.window.showWarningMessage("WorkspaceMCP is not connected. Start WorkspaceMCP first.");
@@ -1060,6 +1161,11 @@ export class ConnectionService {
       return;
     }
 
+    if (authMode === "token") {
+      // A separate URL token, so the plugin file never carries the master token.
+      token = (await this.services.auth.getOrCreateUrlToken("Kimi URL", "full")).token;
+      await this.syncAuthToHub();
+    }
     const archive = buildKimiPluginArchive({
       endpointUrl: this.connectorUrl,
       token,

@@ -2,6 +2,11 @@ import { CONNECTOR_PANEL_CSS } from "./connectorPanelStyles.js";
 import { MCP_TOOL_DEFINITIONS, isToolInProfile } from "../mcp/toolDefinitions.js";
 import {
   renderConnectedClientsCard,
+  renderTaskCard,
+  renderLiveActivity,
+  liveAnnouncement,
+  type PanelSession,
+  type TaskView,
   renderFreeTierTip,
   renderHealthCard,
   renderUrlChangedBadge,
@@ -26,7 +31,7 @@ import {
   restoreCheckpoint,
 } from "../git/checkpoint.js";
 import type { ToolPermissionLevel } from "../security/toolPermissions.js";
-import type { ProjectContext } from "../context/projectContext.js";
+import { emptyProjectContext, type ProjectContext } from "../context/projectContext.js";
 import type { ActivityEvent } from "../audit/activityBus.js";
 import type { McpSessionSummary } from "../mcp/server.js";
 import { readHubRegistry, type RegisteredWindowEntry } from "../hub/registry.js";
@@ -81,15 +86,14 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
   private cachedNgrokToken:
     { value: string | undefined; hasToken: boolean; expiresAt: number } | undefined;
   private cachedProjectContext:
-    | { value: Awaited<ReturnType<ConnectionService["getProjectContext"]>>; expiresAt: number }
-    | undefined;
+    { value: ProjectContext | undefined; expiresAt: number } | undefined;
+  private liveTimer: ReturnType<typeof setTimeout> | undefined;
+  private lastLiveAt = 0;
   private currentStep: PanelViewStep = "welcome";
   /** Keeps "connected chats … 12s ago" fresh while the running screen is visible. */
   private readonly clientsTicker: ReturnType<typeof setInterval> = (() => {
     const t = setInterval(() => {
-      if (this.currentStep === "running") {
-        this.update();
-      }
+      this.postLive();
     }, 10_000);
     t.unref?.();
     return t;
@@ -101,6 +105,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
   private permissionStoreSub: vscode.Disposable | undefined;
   private editHistorySub: { dispose(): void } | undefined;
   private activitySub: { dispose(): void } | undefined;
+  private contextSub: { dispose(): void } | undefined;
   private renderDebounceTimer: ReturnType<typeof setTimeout> | undefined;
 
   readonly viewType = "workspacemcp.sidebar";
@@ -186,11 +191,91 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       }
     });
     this.activitySub?.dispose();
-    this.activitySub = connectionService.getActivityBus().onDidRecord(() => {
-      if (this.currentStep === "running") {
-        this.scheduleRender(450);
+    this.activitySub = connectionService.getActivityBus().onDidChange(() => this.postLive());
+    this.contextSub?.dispose();
+    this.contextSub = connectionService.getActivityBus().onDidRecord((event) => {
+      if (event.tool === "update_project_context") {
+        this.cachedProjectContext = undefined;
       }
     });
+  }
+
+  /** Updates the task, chats and activity regions in place, so focus and clicks survive. */
+  private postLive(): void {
+    if (this.liveTimer || this.currentStep !== "running") {
+      return;
+    }
+    if (!this.panel?.visible && !this.sidebarView?.visible) {
+      return;
+    }
+    const wait = Math.max(0, 500 - (Date.now() - this.lastLiveAt));
+    this.liveTimer = setTimeout(() => {
+      this.liveTimer = undefined;
+      this.lastLiveAt = Date.now();
+      void this.sendLive();
+    }, wait);
+  }
+
+  private async sendLive(): Promise<void> {
+    if (!this.connectionService) {
+      return;
+    }
+    const context = await this.readProjectContext();
+    if (this.currentStep !== "running") {
+      return;
+    }
+    const sessions = this.liveSessions();
+    const view = this.taskView(this.connectionService.getPanelState().mcpRunning, context);
+    const message = {
+      type: "live",
+      cardsHtml: this.buildLiveCards(view, sessions),
+      activityHtml: renderLiveActivity(this.connectionService.getActivityBus().recent(50)),
+      announce: liveAnnouncement(view, sessions),
+    };
+    for (const webview of this.getActiveWebviews()) {
+      void webview.postMessage(message);
+    }
+  }
+
+  /** Cached for 2s; undefined means the read failed (the task card says so). */
+  private async readProjectContext(): Promise<ProjectContext | undefined> {
+    const now = Date.now();
+    if (this.cachedProjectContext && now < this.cachedProjectContext.expiresAt) {
+      return this.cachedProjectContext.value;
+    }
+    let value: ProjectContext | undefined;
+    try {
+      value = await this.connectionService?.getProjectContext();
+    } catch {
+      value = undefined;
+    }
+    this.cachedProjectContext = { value, expiresAt: now + 2_000 };
+    return value;
+  }
+
+  private taskView(mcpRunning: boolean, context: ProjectContext | undefined): TaskView {
+    const contextEnabled = vscode.workspace
+      .getConfiguration("workspacemcp")
+      .get<boolean>("contextEnabled", true);
+    return { mcpRunning, contextEnabled, context, now: Date.now() };
+  }
+
+  private liveSessions(): PanelSession[] {
+    const running = this.connectionService?.getActivityBus().inFlight() ?? [];
+    const pending = PermissionManager.listPendingApprovals();
+    return (this.connectionService?.getConnectedSessions() ?? []).map((s) => ({
+      ...s,
+      running: running.find((c) => c.client === s.clientName),
+      waiting: pending.some((p) => p.client === s.clientName),
+    }));
+  }
+
+  private buildLiveCards(view: TaskView, sessions: PanelSession[]): string {
+    return (
+      renderTaskCard(view) +
+      renderConnectedClientsCard(sessions, view.now) +
+      renderFreeTierTip(sessions)
+    );
   }
 
   private scheduleRender(delayMs = 350): void {
@@ -497,6 +582,23 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
         await this.connectionService.copyHandoffPrompt();
         break;
 
+      case "pauseChat":
+      case "resumeChat":
+      case "stopChat": {
+        const chatId = typeof message.client === "string" ? message.client : "";
+        if (message.command === "stopChat") {
+          await this.connectionService.stopChat(chatId);
+        } else {
+          this.connectionService.setChatPaused(chatId, message.command === "pauseChat");
+        }
+        this.postLive();
+        break;
+      }
+
+      case "reviewChanges":
+        await vscode.commands.executeCommand("workspacemcp.reviewChanges");
+        break;
+
       case "testConnection":
         await this.connectionService.testConnection();
         break;
@@ -769,13 +871,10 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
     );
 
     const friendlyErr = formatFriendlyError(state.error, state.localPort);
-    let projectContext;
-    if (this.cachedProjectContext && now < this.cachedProjectContext.expiresAt) {
-      projectContext = this.cachedProjectContext.value;
-    } else {
-      projectContext = await this.connectionService.getProjectContext();
-      this.cachedProjectContext = { value: projectContext, expiresAt: now + 2_000 };
-    }
+    const readContext = await this.readProjectContext();
+    const projectContext = readContext ?? emptyProjectContext("", []);
+    const view = this.taskView(state.mcpRunning, readContext);
+    const liveSessions = this.liveSessions();
     const recentActivity = this.connectionService.getActivityBus().recent(50);
     const connectedSessions = this.connectionService.getConnectedSessions();
     const hubRegistry = await readHubRegistry().catch(() => ({ version: 1 as const, windows: {} }));
@@ -815,7 +914,9 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       projectContext,
       recentActivity,
       connectedSessions,
-      extraCardsHtml: this.buildExtraCards(state, connectedSessions),
+      extraCardsHtml: renderUrlChangedBadge(Boolean(state.urlChanged)),
+      taskCardsHtml: this.buildExtraCards(state, view, liveSessions),
+      announcement: liveAnnouncement(view, liveSessions),
     };
 
     for (const webview of this.getActiveWebviews()) {
@@ -864,6 +965,8 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
     recentActivity: ActivityEvent[];
     connectedSessions: McpSessionSummary[];
     extraCardsHtml?: string;
+    taskCardsHtml?: string;
+    announcement?: string;
   }): string {
     const {
       logoUri,
@@ -899,6 +1002,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       recentActivity,
       connectedSessions,
       extraCardsHtml,
+      taskCardsHtml,
     } = data;
 
     const scriptNonce = randomBytes(16).toString("base64");
@@ -949,8 +1053,10 @@ ${CONNECTOR_PANEL_CSS}
       recentActivity,
       connectedSessions,
       extraCardsHtml,
+      taskCardsHtml,
     })}
   </div>
+  <p id="live-status" class="sr-only" role="status">${escapeHtml(data.announcement ?? "")}</p>
   <script nonce="${scriptNonce}">
     const vscode = acquireVsCodeApi();
 
@@ -1047,7 +1153,7 @@ ${CONNECTOR_PANEL_CSS}
     }
 
     function selectTab(tab) {
-      const valid = ["connect", "projects", "security"];
+      const valid = ["connect", "task", "projects", "security"];
       if (!valid.includes(tab)) return;
       activeTab = tab;
       document.querySelectorAll("[data-tab]").forEach((btn) => {
@@ -1103,9 +1209,38 @@ ${CONNECTOR_PANEL_CSS}
           todosText: document.getElementById("ctxTodos")?.value ?? "",
           conventions: document.getElementById("ctxConventions")?.value ?? "",
         });
+      } else if (el.dataset.client) {
+        post(action, { client: el.dataset.client });
       } else {
         post(action);
       }
+    });
+
+    // In-place updates: replace a region only when its markup changed, then give focus back.
+    function swapRegion(id, html) {
+      const region = document.getElementById(id);
+      if (!region) return;
+      const next = document.createElement("template");
+      next.innerHTML = html;
+      if (next.innerHTML === region.innerHTML) return;
+      const active = document.activeElement;
+      const key = active && region.contains(active) ? active.getAttribute("data-focus-key") : null;
+      region.innerHTML = html;
+      if (!key) return;
+      const targets = Array.from(region.querySelectorAll("[data-focus-key]"));
+      const find = (k) => targets.find((t) => t.getAttribute("data-focus-key") === k);
+      // Stop disappears once paused; land on that chat's Resume instead.
+      const target = find(key) || find(key.replace("stop:", "pause:"));
+      if (target) target.focus({ preventScroll: true });
+    }
+
+    window.addEventListener("message", (e) => {
+      const msg = e.data;
+      if (!msg || msg.type !== "live") return;
+      swapRegion("live-cards", msg.cardsHtml);
+      swapRegion("live-activity", msg.activityHtml);
+      const status = document.getElementById("live-status");
+      if (status && status.textContent !== msg.announce) status.textContent = msg.announce;
     });
 
     document.addEventListener("change", (e) => {
@@ -1170,6 +1305,7 @@ ${CONNECTOR_PANEL_CSS}
     recentActivity: ActivityEvent[];
     connectedSessions: McpSessionSummary[];
     extraCardsHtml?: string;
+    taskCardsHtml?: string;
   }): string {
     switch (data.step) {
       case "welcome":
@@ -1187,16 +1323,19 @@ ${CONNECTOR_PANEL_CSS}
   }
 
   /** Cards shown on the Connect tab: URL-changed alert, connected chats, health. */
-  private buildExtraCards(state: ConnectorPanelState, sessions: McpSessionSummary[]): string {
+  private buildExtraCards(
+    state: ConnectorPanelState,
+    view: TaskView,
+    sessions: PanelSession[],
+  ): string {
     const counts = { lite: 0, core: 0, full: MCP_TOOL_DEFINITIONS.length };
     for (const t of MCP_TOOL_DEFINITIONS) {
       if (isToolInProfile(t.name, "lite")) counts.lite++;
       if (isToolInProfile(t.name, "core")) counts.core++;
     }
     return [
-      renderUrlChangedBadge(Boolean(state.urlChanged)),
-      renderConnectedClientsCard(sessions, Date.now()),
-      renderFreeTierTip(sessions),
+      // No whitespace inside: the page compares this markup to decide whether to replace it.
+      `<div id="live-cards">${this.buildLiveCards(view, sessions)}</div>`,
       renderHealthCard({
         mcpRunning: state.mcpRunning,
         connectionMode: state.connectionMode,
@@ -1448,6 +1587,7 @@ ${CONNECTOR_PANEL_CSS}
     recentActivity: ActivityEvent[];
     connectedSessions: McpSessionSummary[];
     extraCardsHtml?: string;
+    taskCardsHtml?: string;
   }): string {
     const {
       mcpRunning,
@@ -1473,6 +1613,7 @@ ${CONNECTOR_PANEL_CSS}
       recentActivity,
       connectedSessions,
       extraCardsHtml,
+      taskCardsHtml,
     } = data;
     const undoLabel = lastEditedFile
       ? `↩ Undo: ${lastEditedFile.split("/").pop() ?? lastEditedFile}${undoableEditCount > 1 ? ` (${undoableEditCount})` : ""}`
@@ -1536,6 +1677,7 @@ ${CONNECTOR_PANEL_CSS}
         </div>
         <div class="tab-bar" role="tablist" aria-label="WorkspaceMCP sections">
           <button class="tab-btn active" role="tab" aria-selected="true" data-action="switchTab" data-tab="connect">Connect</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-action="switchTab" data-tab="task">Task${projectContext.todos.length > 0 ? `<span class="tab-badge">${projectContext.todos.length}</span>` : ""}</button>
           <button class="tab-btn" role="tab" aria-selected="false" data-action="switchTab" data-tab="projects">Projects${projectCount > 0 ? `<span class="tab-badge">${projectCount}</span>` : ""}</button>
           <button class="tab-btn" role="tab" aria-selected="false" data-action="switchTab" data-tab="security">Security${pendingApprovals.length > 0 ? `<span class="tab-badge tab-badge--warn">${pendingApprovals.length}</span>` : ""}</button>
         </div>
@@ -1721,17 +1863,20 @@ ${CONNECTOR_PANEL_CSS}
             <button class="secondary" data-action="recover" title="Undo, file history, checkpoints">Recover…</button>
           </div>
         </div>
+      </div>
 
-        <details class="compact-details">
-          <summary>AI Handoff &amp; Shared Context</summary>
-          <p class="helper-text" style="margin: 6px 0 8px 0;">
+      <div class="tab-panel" data-tab-panel="task">
+        ${taskCardsHtml ?? ""}
+        <div class="endpoint-card">
+          <div class="section-title">AI Handoff &amp; Shared Context</div>
+          <p class="helper-text" style="margin: 0 0 8px 0;">
             ${escapeHtml(projectContext.activeTask?.trim() || projectContext.currentObjective?.trim() || "No active task set")} · ${projectContext.recentFiles?.length ?? 0} file(s) · ${projectContext.todos.length} TODO(s)
           </p>
           <div class="btn-grid-2x2">
             <button class="primary" data-action="copyHandoffPrompt">Copy Handoff</button>
             <button class="secondary" data-action="openContext">Edit Context</button>
           </div>
-        </details>
+        </div>
       </div>
 
       <div class="tab-panel" data-tab-panel="projects">
@@ -1835,27 +1980,7 @@ ${CONNECTOR_PANEL_CSS}
         </div>
 
         <div class="endpoint-card">
-          <div class="header-row" style="margin-bottom: 6px;">
-            <div class="section-title" style="margin: 0;">Live Activity (${recentActivity.length})</div>
-            ${
-              recentActivity.length > 0
-                ? `<button class="secondary" style="width:auto; padding: 3px 8px; font-size: 11px;" data-action="clearActivity">Clear</button>`
-                : ""
-            }
-          </div>
-          ${
-            recentActivity.length === 0
-              ? `<p class="helper-text" style="margin: 0;">No tool calls yet in this session.</p>`
-              : `<ul class="guide-steps" style="margin: 0; padding-left: 16px;">
-                  ${recentActivity
-                    .slice(0, 6)
-                    .map(
-                      (ev) =>
-                        `<li><code>${escapeHtml(ev.tool)}</code> · <strong>${escapeHtml(ev.status)}</strong> <span class="helper-text">(${escapeHtml(ev.client)}, ${ev.durationMs}ms${ev.path ? `, ${escapeHtml(ev.path)}` : ""})</span></li>`,
-                    )
-                    .join("")}
-                </ul>`
-          }
+          <div id="live-activity">${renderLiveActivity(recentActivity)}</div>
         </div>
       </div>
     `;
@@ -1941,6 +2066,10 @@ ${CONNECTOR_PANEL_CSS}
     this.permissionStoreSub?.dispose();
     this.editHistorySub?.dispose();
     this.activitySub?.dispose();
+    this.contextSub?.dispose();
+    if (this.liveTimer) {
+      clearTimeout(this.liveTimer);
+    }
     this.panel?.dispose();
     this.panel = undefined;
   }

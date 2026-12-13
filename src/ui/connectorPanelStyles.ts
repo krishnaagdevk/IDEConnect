@@ -757,7 +757,7 @@ export const CONNECTOR_PANEL_CSS = `
     }
     .tab-bar {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       gap: 4px;
       margin-top: 8px;
       padding: 3px;
@@ -767,8 +767,8 @@ export const CONNECTOR_PANEL_CSS = `
     }
     .tab-btn {
       width: 100%;
-      padding: 5px 6px;
-      font-size: 11.5px;
+      padding: 5px 4px;
+      font-size: 11px;
       font-weight: 500;
       border: none;
       border-radius: 4px;

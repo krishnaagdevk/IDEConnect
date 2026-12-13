@@ -70,6 +70,8 @@ export interface ProjectContext {
   recentFiles?: RecentFileTouch[];
   knownIssues: string[];
   todos: string[];
+  /** Items ticked off with todos_done since the current objective was set (last 20). */
+  completedTodos?: string[];
   architectureNotes?: string;
   conventions?: string;
   lastUpdated: string;

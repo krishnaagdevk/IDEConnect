@@ -69,6 +69,11 @@ export class PermissionManager {
     return PermissionManager.approvalQueue.listPending();
   }
 
+  /** Clears the automatic pause that repeated denials trigger. */
+  static resumeClient(label: string): void {
+    PermissionManager.approvalQueue.resumeClient(label);
+  }
+
   static isPendingApprovalId(id: string): boolean {
     return PermissionManager.approvalQueue.isPendingId(id);
   }

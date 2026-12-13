@@ -115,6 +115,7 @@ export class ContextEngine {
         recentFiles: parsed.recentFiles ?? [],
         knownIssues: parsed.knownIssues ?? [],
         todos: parsed.todos ?? [],
+        completedTodos: parsed.completedTodos,
         architectureNotes: parsed.architectureNotes,
         conventions: parsed.conventions,
         lastUpdated: parsed.lastUpdated ?? new Date().toISOString(),
@@ -210,9 +211,16 @@ export class ContextEngine {
           }
         }
       }
+      const removed: string[] = [];
       if (patch.todosDone?.length) {
         const doneSet = new Set(patch.todosDone.map((d) => d.trim().toLowerCase()));
-        nextTodos = nextTodos.filter((t) => !doneSet.has(t.trim().toLowerCase()));
+        nextTodos = nextTodos.filter((t) => {
+          const done = doneSet.has(t.trim().toLowerCase());
+          if (done) {
+            removed.push(t);
+          }
+          return !done;
+        });
       }
 
       const { todosAdd: _a, todosDone: _d, expectedRevision: _er, ...restPatch } = patch;
@@ -236,6 +244,10 @@ export class ContextEngine {
         lastUpdated: new Date().toISOString(),
         updatedBy,
       };
+
+      const kept =
+        next.currentObjective === current.currentObjective ? (current.completedTodos ?? []) : [];
+      next.completedTodos = [...new Set([...kept, ...removed])].slice(-20);
 
       const historyEntries: ContextHistoryEntry[] = [];
       for (const field of [

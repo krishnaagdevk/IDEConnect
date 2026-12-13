@@ -472,7 +472,8 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     name: "update_project_context",
     title: "Update project context",
     category: "Context",
-    description: "Update shared project context.",
+    description:
+      "Update project context: currentObjective = goal, activeTask = current step, todos, todos_done = finished items (exact text).",
     annotations: {
       title: "Update project context",
       readOnlyHint: false,
@@ -704,6 +705,19 @@ export function isToolInProfile(toolName: string, profile: ToolProfile): boolean
     return CORE_PROFILE_TOOLS.has(toolName);
   }
   return LITE_PROFILE_TOOLS.has(toolName);
+}
+
+/**
+ * The toolProfile the user actually set, ignoring the package.json default, so that
+ * an unset value can fall through to selectDefaultProfileForClient.
+ */
+export function explicitToolProfile(cfg: {
+  inspect<T>(
+    key: string,
+  ): { globalValue?: T; workspaceValue?: T; workspaceFolderValue?: T } | undefined;
+}): ToolProfile | undefined {
+  const set = cfg.inspect<ToolProfile>("toolProfile");
+  return set?.workspaceFolderValue ?? set?.workspaceValue ?? set?.globalValue;
 }
 
 /**

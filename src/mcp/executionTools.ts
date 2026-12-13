@@ -105,7 +105,7 @@ function registerRunCommand(server: McpServer, ctx: ToolHandlersContext): void {
             : undefined);
 
         const outcome = await ctx.services.jobs.runWithBudget({
-          owner: ctx.getClientKey?.(),
+          owner: ctx.getChatId?.(),
           key: `run_command::${absCwd}::${command}::${effectiveShell ?? ""}`,
           command,
           cwd: absCwd,
@@ -195,7 +195,7 @@ function registerProcessTools(server: McpServer, ctx: ToolHandlersContext): void
             command,
             absCwd,
             effectiveShell,
-            ctx.getClientKey?.(),
+            ctx.getChatId?.(),
           );
           return okJson(started);
         } catch (err: unknown) {
@@ -558,7 +558,7 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
             ? cfg.get<string>("execution.defaultShell", "cmd")
             : undefined;
         const outcome = await ctx.services.jobs.runWithBudget({
-          owner: ctx.getClientKey?.(),
+          owner: ctx.getChatId?.(),
           key: `run_tests::${absCwd}::${cmd}`,
           command: cmd,
           cwd: absCwd,
@@ -667,7 +667,7 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
           },
           runner: async (cmd, runCwd, stageTimeout) => {
             const outcome = await ctx.services.jobs.runWithBudget({
-              owner: ctx.getClientKey?.(),
+              owner: ctx.getChatId?.(),
               key: `run_checks::${runCwd}::${cmd}`,
               command: cmd,
               cwd: runCwd,

@@ -171,7 +171,8 @@ export function registerContextTools(server: McpServer, ctx: ToolHandlersContext
     "update_project_context",
     {
       annotations: getToolAnnotations("update_project_context"),
-      description: "Update project context.",
+      description:
+        "Update project context: currentObjective = goal, activeTask = current step, todos, todos_done = finished items (exact text).",
       inputSchema: {
         expected_revision: z.number().int().optional(),
         projectSummary: z.string().optional(),
@@ -241,10 +242,14 @@ export function registerContextTools(server: McpServer, ctx: ToolHandlersContext
             warning = "Task marked done, but files were edited after the last recorded check.";
           }
         }
+        const { revision, lastUpdated, currentObjective, activeTask, taskStatus, todos } = updated;
         return okJson({
-          ...updated,
-          workspaceRoots: updated.workspaceRoots.map((r) => r.split(/[\\/]/).pop() || r),
-          history: updated.history.slice(-20),
+          revision,
+          lastUpdated,
+          currentObjective,
+          activeTask,
+          taskStatus,
+          todos,
           ...(warning ? { warning } : {}),
         });
       }),

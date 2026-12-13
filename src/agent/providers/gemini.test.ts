@@ -24,4 +24,18 @@ describe("GeminiProvider SSE parser", () => {
     assert.equal(chunks[2].type, "usage");
     assert.equal(chunks[3].type, "done");
   });
+
+  it("yields one usage chunk when every stream chunk carries running totals", async () => {
+    async function* lines() {
+      yield 'data: {"candidates":[{"content":{"parts":[{"text":"a"}]}}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":1}}';
+      yield 'data: {"candidates":[{"content":{"parts":[{"text":"b"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":2}}';
+    }
+    const usage = [];
+    for await (const c of parseGeminiSseLines(lines())) {
+      if (c.type === "usage") {
+        usage.push(c.usage);
+      }
+    }
+    assert.deepEqual(usage, [{ inputTokens: 10, outputTokens: 2 }]);
+  });
 });

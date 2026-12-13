@@ -63,6 +63,8 @@ export function knownClientFromUserAgent(userAgent: string | undefined): string 
 
 export interface ActiveClientInfo {
   clientKey: string;
+  /** clientKey plus token id: one row (and one Pause switch) per chat app and token. */
+  chatId?: string;
   clientName: string;
   tokenName?: string;
   lastTool: string;
@@ -72,6 +74,8 @@ export interface ActiveClientInfo {
 /** In-memory registry of chats that called a tool recently (works in stateless mode). */
 export class ActiveClientRegistry {
   private readonly clients = new Map<string, ActiveClientInfo>();
+  /** Kept until Resume or restart. Keys are chat ids. */
+  private readonly paused = new Set<string>();
 
   constructor(
     private readonly idleMs = 10 * 60 * 1000,
@@ -79,19 +83,34 @@ export class ActiveClientRegistry {
   ) {}
 
   touch(info: Omit<ActiveClientInfo, "lastSeenAt">): void {
-    this.clients.set(info.clientKey, { ...info, lastSeenAt: this.now() });
+    this.clients.set(info.chatId ?? info.clientKey, { ...info, lastSeenAt: this.now() });
     this.prune();
   }
 
-  list(): ActiveClientInfo[] {
+  setPaused(chatId: string, on: boolean): void {
+    if (on) {
+      this.paused.add(chatId);
+    } else {
+      this.paused.delete(chatId);
+    }
+  }
+
+  isPaused(chatId: string): boolean {
+    return this.paused.has(chatId);
+  }
+
+  list(): Array<ActiveClientInfo & { chatId: string; paused: boolean }> {
     this.prune();
-    return [...this.clients.values()].sort((a, b) => b.lastSeenAt - a.lastSeenAt);
+    return [...this.clients.entries()]
+      .map(([chatId, info]) => ({ ...info, chatId, paused: this.paused.has(chatId) }))
+      .sort((a, b) => b.lastSeenAt - a.lastSeenAt);
   }
 
   private prune(): void {
     const cutoff = this.now() - this.idleMs;
     for (const [k, v] of this.clients) {
-      if (v.lastSeenAt < cutoff) {
+      // A pruned paused chat could never be resumed.
+      if (v.lastSeenAt < cutoff && !this.paused.has(k)) {
         this.clients.delete(k);
       }
     }

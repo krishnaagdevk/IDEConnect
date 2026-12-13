@@ -167,3 +167,22 @@ describe("ContextEngine & buildHandoffPrompt", () => {
     }
   });
 });
+
+describe("completed todos", () => {
+  it("moves ticked items, keeps them across reload and clears them on a new goal", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "lb-ctx-"));
+    const roots = () => [path.join(dir, "app")];
+    try {
+      const engine = new ContextEngine(dir, true, roots);
+      await engine.updateContext({ currentObjective: "Goal A", todos: ["One", "Two"] });
+      await engine.updateContext({ todosDone: ["one", "no such item"] });
+      const loaded = await new ContextEngine(dir, true, roots).getContext();
+      assert.deepEqual(loaded.completedTodos, ["One"]);
+      assert.deepEqual(loaded.todos, ["Two"]);
+      const next = await engine.updateContext({ currentObjective: "Goal B" });
+      assert.deepEqual(next.completedTodos, []);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});

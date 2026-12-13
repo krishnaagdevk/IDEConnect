@@ -465,6 +465,15 @@ export class ProcessManager {
     }
   }
 
+  /** Kills every running process (jobs included) started by this owner. */
+  async stopOwned(owner: string): Promise<number> {
+    const ids = [...this.processes.values()]
+      .filter((p) => p.status === "running" && p.owner === owner)
+      .map((p) => p.id);
+    await Promise.all(ids.map((id) => this.stopProcess(id, true)));
+    return ids.length;
+  }
+
   findListeningServers(): {
     port: number;
     protocol: "http";

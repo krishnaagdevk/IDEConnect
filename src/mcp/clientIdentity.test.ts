@@ -55,3 +55,19 @@ test("ActiveClientRegistry lists recent clients and prunes idle ones", () => {
     ["gemini"],
   );
 });
+
+test("a paused chat survives pruning and resumes", () => {
+  let t = 0;
+  const reg = new ActiveClientRegistry(1000, () => t);
+  reg.touch({ clientKey: "claude", chatId: "claude@t1", clientName: "Claude", lastTool: "x" });
+  reg.touch({ clientKey: "claude", chatId: "claude@t2", clientName: "Claude", lastTool: "x" });
+  reg.setPaused("claude@t1", true);
+  t = 5000;
+  assert.deepEqual(
+    reg.list().map((c) => [c.chatId, c.paused]),
+    [["claude@t1", true]],
+  );
+  reg.setPaused("claude@t1", false);
+  assert.equal(reg.isPaused("claude@t1"), false);
+  assert.equal(reg.list().length, 0);
+});

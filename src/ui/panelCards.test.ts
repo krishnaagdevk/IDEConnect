@@ -6,7 +6,12 @@ import {
   renderConnectedClientsCard,
   renderHealthCard,
   renderUrlChangedBadge,
+  renderTaskCard,
+  renderLiveActivity,
+  liveAnnouncement,
+  type TaskView,
 } from "./panelCards.js";
+import { emptyProjectContext, type ProjectContext } from "../context/projectContext.js";
 
 test("formatAgo is human readable", () => {
   assert.equal(formatAgo(1000), "just now");
@@ -60,4 +65,101 @@ test("free-tier tip only appears when a Gemini chat is connected", () => {
     renderFreeTierTip([{ tokenName: "gemini-web", lastActivityAt: 0 }]),
     /Tip for Gemini/,
   );
+});
+
+const taskContext = (over: Partial<ProjectContext> = {}): ProjectContext => ({
+  ...emptyProjectContext("p", []),
+  currentObjective: "Add CSV export",
+  activeTask: "Write tests",
+  completedTodos: ["Add exporter"],
+  todos: ["Update README"],
+  recentFiles: [
+    { path: "src/export.ts", tool: "edit_file", timestamp: new Date(9_000).toISOString() },
+  ],
+  lastCheck: { success: true, timestamp: new Date(10_000).toISOString() },
+  history: [
+    {
+      field: "currentObjective",
+      updatedBy: "Claude",
+      summary: "Add CSV export",
+      timestamp: new Date(1_000).toISOString(),
+    },
+  ],
+  ...over,
+});
+const view = (over: Partial<TaskView> = {}): TaskView => ({
+  mcpRunning: true,
+  contextEnabled: true,
+  context: taskContext(),
+  now: 70_000,
+  ...over,
+});
+
+test("task card shows goal, checklist, checks and files", () => {
+  const html = renderTaskCard(view());
+  assert.match(html, /Set by Claude, 1 min ago/);
+  assert.match(html, /Add CSV export/);
+  assert.match(html, /Now: Write tests/);
+  assert.match(html, /\[x\] Done: Add exporter/);
+  assert.match(html, /\[ \] To do: Update README/);
+  assert.match(html, /Checks: Passed, 1 min ago/);
+  assert.match(html, /Files changed: 1 \(export\.ts\)/);
+  assert.match(html, /data-action="reviewChanges"/);
+});
+
+test("task card empty, disabled, error, stopped and stale-check states", () => {
+  const empty = renderTaskCard(view({ context: emptyProjectContext("p", []) }));
+  assert.match(empty, /has not shared a goal yet/);
+  assert.match(empty, /copyAgentInstructions/);
+  assert.match(empty, /Checks: Not run/);
+  assert.match(renderTaskCard(view({ contextEnabled: false })), /turned off in settings/);
+  assert.match(renderTaskCard(view({ context: undefined })), /Could not read/);
+  assert.match(renderTaskCard(view({ mcpRunning: false })), /Start WorkspaceMCP/);
+  const stale = taskContext({
+    lastCheck: { success: true, timestamp: new Date(5_000).toISOString() },
+  });
+  assert.match(renderTaskCard(view({ context: stale })), /Passed, but files changed since/);
+});
+
+test("task and chat cards escape model and client text", () => {
+  const evil = "<img onerror=x>";
+  const context = taskContext({
+    currentObjective: evil,
+    todos: [evil],
+    completedTodos: [evil],
+    recentFiles: [{ path: evil, tool: "edit_file", timestamp: new Date(9_000).toISOString() }],
+  });
+  const html =
+    renderTaskCard(view({ context })) +
+    renderConnectedClientsCard(
+      [{ clientName: evil, chatId: '"><img onerror=x>', lastActivityAt: 0 }],
+      0,
+    ) +
+    renderLiveActivity([{ tool: evil, client: evil, status: evil, durationMs: 1, path: evil }]);
+  assert.doesNotMatch(html, /<img/);
+});
+
+test("chat rows offer Pause and Stop, or Resume when paused", () => {
+  const row = { clientName: "Claude", chatId: "claude", lastActivityAt: 0 };
+  const on = renderConnectedClientsCard(
+    [{ ...row, running: { tool: "run_checks", startedAt: 0 } }],
+    12_000,
+  );
+  assert.match(on, /Running run_checks \(12s\)/);
+  assert.match(on, /aria-label="Pause Claude"/);
+  assert.match(on, /aria-label="Stop Claude"/);
+  assert.match(on, /data-focus-key="pause:claude"/);
+  const off = renderConnectedClientsCard([{ ...row, paused: true }], 0);
+  assert.match(off, /aria-label="Resume Claude"/);
+  assert.match(off, /data-focus-key="pause:claude"/);
+  assert.doesNotMatch(off, /stopChat/);
+});
+
+test("live announcement covers goal, checklist, checks and pauses only", () => {
+  const session = { clientName: "Claude", lastActivityAt: 0, lastTool: "read_file" };
+  assert.equal(
+    liveAnnouncement(view(), [{ ...session, paused: true }]),
+    "Goal: Add CSV export. Checklist: 1 of 2 done. Checks: Passed. Paused: Claude.",
+  );
+  assert.doesNotMatch(liveAnnouncement(view(), [session]), /read_file/);
 });

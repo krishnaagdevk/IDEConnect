@@ -1,4 +1,4 @@
-import { compactMessages } from "./compaction.js";
+import { closeHistory, compactMessages, trimHistory } from "./compaction.js";
 import { withProviderRetry } from "./retry.js";
 import type { AgentToolExecutor } from "./toolBridge.js";
 import type { LlmMessage, LlmProvider, LlmToolCall, LlmToolSpec, LlmUsage } from "./types.js";
@@ -30,6 +30,8 @@ export interface RunAgentOptions {
   signal: AbortSignal;
   onEvent?: (event: AgentEvent) => void;
   limits?: AgentRunLimits;
+  /** Earlier turns, no system message. Updated in place when the run ends, including on error. */
+  history?: LlmMessage[];
 }
 
 const MUTATING_TOOLS = new Set([
@@ -68,12 +70,29 @@ const AGENT_TODOS_SPEC: LlmToolSpec = {
   },
 };
 
-export async function runAgent(options: RunAgentOptions): Promise<{
+interface AgentRunResult {
   finalText: string;
   iterations: number;
   totalUsage: LlmUsage;
   reason: string;
-}> {
+}
+
+export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult> {
+  const contextWindow = options.limits?.contextWindowTokens ?? 128_000;
+  const messages: LlmMessage[] = [];
+  if (options.systemPrompt) {
+    messages.push({ role: "system", content: options.systemPrompt });
+  }
+  messages.push(...trimHistory(options.history ?? [], contextWindow));
+  messages.push({ role: "user", content: options.task });
+  try {
+    return await runLoop(options, messages);
+  } finally {
+    options.history?.splice(0, options.history.length, ...closeHistory(messages));
+  }
+}
+
+async function runLoop(options: RunAgentOptions, messages: LlmMessage[]): Promise<AgentRunResult> {
   const maxIterations = options.limits?.maxIterations ?? 40;
   const tokenBudget = options.limits?.tokenBudget ?? 500_000;
   const contextWindow = options.limits?.contextWindowTokens ?? 128_000;
@@ -84,11 +103,6 @@ export async function runAgent(options: RunAgentOptions): Promise<{
   const validToolNames = [...toolMap.keys()];
 
   const todos: string[] = [];
-  let messages: LlmMessage[] = [];
-  if (options.systemPrompt) {
-    messages.push({ role: "system", content: options.systemPrompt });
-  }
-  messages.push({ role: "user", content: options.task });
 
   const totalUsage: LlmUsage = { inputTokens: 0, outputTokens: 0 };
   let consecutiveRepairs = 0;
@@ -105,7 +119,10 @@ export async function runAgent(options: RunAgentOptions): Promise<{
       return { finalText, iterations: iteration - 1, totalUsage, reason: "aborted" };
     }
 
-    messages = compactMessages(messages, contextWindow);
+    const compacted = compactMessages(messages, contextWindow);
+    if (compacted !== messages) {
+      messages.splice(0, messages.length, ...compacted);
+    }
 
     let turnText = "";
     const turnCalls: LlmToolCall[] = [];
@@ -143,6 +160,7 @@ export async function runAgent(options: RunAgentOptions): Promise<{
 
     if (totalUsage.inputTokens + totalUsage.outputTokens > tokenBudget) {
       finalText = turnText;
+      messages.push({ role: "assistant", content: turnText });
       options.onEvent?.({ type: "done", finalText, iterations: iteration, reason: "token_budget" });
       return { finalText, iterations: iteration, totalUsage, reason: "token_budget" };
     }
@@ -158,6 +176,7 @@ export async function runAgent(options: RunAgentOptions): Promise<{
         continue;
       }
       finalText = turnText;
+      messages.push({ role: "assistant", content: turnText });
       options.onEvent?.({ type: "done", finalText, iterations: iteration, reason: "stop" });
       return { finalText, iterations: iteration, totalUsage, reason: "stop" };
     }
@@ -250,15 +269,14 @@ export async function runAgent(options: RunAgentOptions): Promise<{
     };
 
     const allReadOnly = turnCalls.every((c) => toolMap.get(c.name)?.readOnly);
-    const toolResults: LlmMessage[] = [];
     if (allReadOnly && turnCalls.length > 1) {
-      toolResults.push(...(await Promise.all(turnCalls.map(executeOne))));
+      messages.push(...(await Promise.all(turnCalls.map(executeOne))));
     } else {
+      // Push as each finishes, so an abort keeps the results already produced.
       for (const call of turnCalls) {
-        toolResults.push(await executeOne(call));
+        messages.push(await executeOne(call));
       }
     }
-    messages.push(...toolResults);
 
     if (consecutiveRepairs >= 3) {
       options.onEvent?.({ type: "done", finalText, iterations: iteration, reason: "repair_limit" });
