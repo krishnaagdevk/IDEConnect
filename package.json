@@ -4,8 +4,8 @@
   "description": "WorkspaceMCP for VS Code: connect Claude, ChatGPT, Gemini, and other MCP clients to your workspace with authenticated tools for files, git, terminal, tests, and diagnostics.",
   "version": "1.1.0",
   "publisher": "krishnaagarwal",
-  "license": "LICENSE",
-  "homepage": "",
+  "license": "MIT",
+  "homepage": "https://github.com/krishnaagarwal/workspace-mcp#readme",
   "repository": {
     "type": "git",
     "url": "https://github.com/krishnaagarwal/workspace-mcp.git"
@@ -15,7 +15,6 @@
   },
   "icon": "public/workspacemcp.png",
   "keywords": [
-    "workspacemcp",
     "workspacemcp",
     "mcp",
     "model context protocol",
@@ -136,6 +135,10 @@
       {
         "command": "workspacemcp.copyAgentInstructions",
         "title": "WorkspaceMCP: Copy agent instructions"
+      },
+      {
+        "command": "workspacemcp.recover",
+        "title": "WorkspaceMCP: Recover (undo, history, checkpoints)"
       },
       {
         "command": "workspacemcp.sendProblemsToChat",
@@ -493,12 +496,19 @@
           "type": "boolean",
           "default": true,
           "scope": "machine",
-          "description": "Allow the primary token in URL query parameters for backward compatibility. Disable after migrating connectors to per-client URLs or OAuth."
+          "description": "Allow the primary token in URL query parameters for backward compatibility. Disable after migrating connectors to per-client URLs or OAuth. Has no effect while workspacemcp.hub.enabled is on (the default): the Hub still accepts it."
         },
         "workspacemcp.turboMode": {
           "type": "boolean",
           "default": false,
-          "description": "Deprecated alias for workspacemcp.autonomy = 'full'.",
+          "description": "Deprecated. Same as Turbo on.",
+          "scope": "machine"
+        },
+        "workspacemcp.turbo.autoOffMinutes": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "Turn Turbo Mode off automatically after this many minutes (0 = never). The timer starts when Turbo is on.",
           "scope": "machine"
         },
         "workspacemcp.autonomy": {
@@ -509,8 +519,8 @@
             "full",
             "unrestricted"
           ],
-          "default": "unrestricted",
-          "description": "Approval autonomy level: 'unrestricted' (default) never prompts, like a normal coding agent; 'full' auto-approves everything except deletes and sensitive/config files; 'workspace-auto' auto-approves workspace edits only; 'ask' prompts for every mutation. Tools you block in Configure Permissions, your sensitive-file deny rules and hard-blocked shell patterns always apply.",
+          "default": "workspace-auto",
+          "description": "Approval autonomy level: 'workspace-auto' (default) applies file edits and asks before commands, deletes and sensitive or config files; 'ask' asks for every change; 'unrestricted' (Turbo) never asks; 'full' is an older name that behaves like 'unrestricted'. Tools you block in Configure Permissions, your sensitive-file deny rules and hard-blocked shell patterns always apply.",
           "scope": "machine"
         },
         "workspacemcp.ngrok.enabled": {
@@ -717,7 +727,7 @@
             "lite"
           ],
           "default": "core",
-          "description": "MCP tool surface profile exposed to AI clients ('lite' ~13 tools for lowest token usage, 'core' ~34 tools, 'full' all tools)."
+          "description": "MCP tool surface profile exposed to AI clients ('lite' ~13 tools for lowest token usage, 'core' ~34 tools, 'full' all tools). When unset, Gemini, Grok and Kimi clients get 'lite' and other clients get 'core'."
         },
         "workspacemcp.mcp.sessionMode": {
           "type": "string",
@@ -842,7 +852,7 @@
     "diff": "^9.0.0",
     "node-diff3": "^4.0.0",
     "sql.js": "^1.14.2",
-    "zod": "^3.24.0"
+    "zod": "^4.6.7"
   },
   "capabilities": {
     "untrustedWorkspaces": {

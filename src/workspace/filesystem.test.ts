@@ -29,6 +29,19 @@ describe("WorkspaceFilesystem", () => {
     await assert.rejects(() => fsApi.readFile("../../outside.txt"), WorkspacePathError);
   });
 
+  it("two concurrent guarded writes: exactly one wins, the other gets the conflict error", async () => {
+    await fs.writeFile(path.join(tmpRoot, "race.txt"), "v0", "utf8");
+    const results = await Promise.allSettled([
+      fsApi.writeFileAtomic("race.txt", "from-grok", { expectedPrevious: "v0" }),
+      fsApi.writeFileAtomic("race.txt", "from-gemini", { expectedPrevious: "v0" }),
+    ]);
+    const ok = results.filter((r) => r.status === "fulfilled");
+    const bad = results.filter((r) => r.status === "rejected");
+    assert.equal(ok.length, 1);
+    assert.equal(bad.length, 1);
+    assert.match(String((bad[0] as PromiseRejectedResult).reason), /File changed/);
+  });
+
   it("createFileOnly refuses existing files", async () => {
     await assert.rejects(() => fsApi.createFileOnly("hello.js", "x"), /File already exists/);
   });

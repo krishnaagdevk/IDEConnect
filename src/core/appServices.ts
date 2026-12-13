@@ -18,6 +18,7 @@ import { SessionApprovalStore } from "../security/sessionApprovals.js";
 import { ScriptApprovalStore } from "../security/scriptApprovals.js";
 import { EditHistoryStore } from "../workspace/editing.js";
 import { ReadTracker } from "../workspace/readTracker.js";
+import { ActiveClientRegistry } from "../mcp/clientIdentity.js";
 import { FileHistoryStore } from "../history/fileHistory.js";
 
 export class AppServices {
@@ -36,6 +37,10 @@ export class AppServices {
   readonly sessionApprovals = new SessionApprovalStore();
   readonly scriptApprovals: ScriptApprovalStore;
   readonly readTracker = new ReadTracker(500);
+  readonly activeClients = new ActiveClientRegistry();
+  /** Session grants for local ports / process input, keyed by principal (survives per-request PermissionManagers). */
+  readonly portGrants = new Set<string>();
+  readonly processInputGrants = new Set<string>();
   editHistory: EditHistoryStore;
   fileHistory?: FileHistoryStore;
 

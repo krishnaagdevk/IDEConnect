@@ -1,3 +1,4 @@
+import { relativeInsideRoot } from "../../workspace/pathInside.js";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import type { AppServices } from "../../core/appServices.js";
@@ -106,6 +107,9 @@ export class FileHistoryController implements vscode.Disposable {
     );
   }
 
+  /** Last workspace file that was active; the AI History tree falls back to it. */
+  private lastHistoryPath: string | undefined;
+
   private registerTreeView(): void {
     const treeProvider: vscode.TreeDataProvider<HistoryTreeNode> = {
       onDidChangeTreeData: this.treeEmitter.event,
@@ -169,7 +173,8 @@ export class FileHistoryController implements vscode.Disposable {
               count: store.getRevisions(p, 50).length,
             }));
           }
-          const activeRel = this.getActiveRelativePath();
+          // Opening a revision shows a diff tab (not a real file). Keep listing the file you were on.
+          const activeRel = this.getActiveRelativePath() ?? this.lastHistoryPath;
           if (!activeRel) {
             return [];
           }
@@ -261,8 +266,10 @@ export class FileHistoryController implements vscode.Disposable {
   }
 
   private registerEditorListeners(): void {
+    this.lastHistoryPath = this.getActiveRelativePath();
     this.disposables.push(
       vscode.window.onDidChangeActiveTextEditor(() => {
+        this.lastHistoryPath = this.getActiveRelativePath() ?? this.lastHistoryPath;
         this.treeEmitter.fire(undefined);
         void this.refreshActiveEditorUi();
       }),
@@ -884,8 +891,8 @@ export class FileHistoryController implements vscode.Disposable {
     const target = path.resolve(uri.fsPath);
     for (const root of this.services.workspace.roots) {
       const rootAbs = path.resolve(root.path);
-      const rel = path.relative(rootAbs, target);
-      if (rel && rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel)) {
+      const rel = relativeInsideRoot(rootAbs, target);
+      if (rel) {
         const norm = rel.replace(/\\/g, "/");
         return this.services.workspace.roots.length > 1 ? `${root.name}/${norm}` : norm;
       }

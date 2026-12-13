@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   MCP_TOOL_DEFINITIONS,
+  explicitToolProfile,
   getToolAnnotations,
   isToolInProfile,
   selectDefaultProfileForClient,
@@ -25,7 +26,12 @@ describe("MCP_TOOL_DEFINITIONS", () => {
   });
 
   it("matches every server.registerTool call across MCP tool files with annotations", () => {
-    const files = ["src/mcp/tools.ts", "src/mcp/executionTools.ts", "src/mcp/lspTools.ts"];
+    const files = [
+      "src/mcp/tools.ts",
+      "src/mcp/executionTools.ts",
+      "src/mcp/lspTools.ts",
+      "src/mcp/gitContextTools.ts",
+    ];
     const registered = new Set<string>();
     const registerPattern = /server\.registerTool\(\s*"([a-z0-9_]+)"\s*,\s*\{([\s\S]*?)\}/g;
 
@@ -64,5 +70,19 @@ describe("MCP_TOOL_DEFINITIONS", () => {
     assert.equal(selectDefaultProfileForClient("Kimi"), "lite");
     assert.equal(selectDefaultProfileForClient("Claude Desktop"), "core");
     assert.equal(selectDefaultProfileForClient("gemini-cli", "full"), "full");
+  });
+
+  it("reports only an explicitly set toolProfile, most specific scope first", () => {
+    const cfg = (values: Record<string, unknown>) => ({
+      inspect: <T>() => values as { globalValue?: T },
+    });
+    assert.equal(explicitToolProfile(cfg({ defaultValue: "core" })), undefined);
+    assert.equal(explicitToolProfile({ inspect: () => undefined }), undefined);
+    assert.equal(explicitToolProfile(cfg({ globalValue: "full" })), "full");
+    assert.equal(explicitToolProfile(cfg({ globalValue: "full", workspaceValue: "core" })), "core");
+    assert.equal(
+      explicitToolProfile(cfg({ workspaceValue: "core", workspaceFolderValue: "lite" })),
+      "lite",
+    );
   });
 });

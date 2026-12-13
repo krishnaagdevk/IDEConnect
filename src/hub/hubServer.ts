@@ -1,6 +1,7 @@
 import * as crypto from "node:crypto";
 import * as http from "node:http";
 import type { Logger } from "../logger.js";
+import { FailedAuthLimiter, rateLimitKey } from "./authRateLimit.js";
 import { isAllowedOrigin } from "../mcp/transport.js";
 import {
   defaultHubBaseDir,
@@ -65,7 +66,7 @@ function timingSafeEqualString(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function extractBearerOrQueryToken(req: http.IncomingMessage, url: URL): string | undefined {
+export function extractBearerOrQueryToken(req: http.IncomingMessage, url: URL): string | undefined {
   const authHeader = req.headers.authorization;
   const headerVal = Array.isArray(authHeader) ? authHeader[0] : authHeader;
   if (headerVal) {
@@ -161,7 +162,7 @@ export async function startHubServer(options: HubServerOptions): Promise<HubServ
 
   const windows = new Map<string, RegisteredWindowEntry>();
   const healthFailures = new Map<string, number>();
-  const failedAuthByIp = new Map<string, number[]>();
+  const failedAuth = new FailedAuthLimiter();
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
 
@@ -181,37 +182,14 @@ export async function startHubServer(options: HubServerOptions): Promise<HubServ
     );
   };
 
-  const getClientRateLimitKey = (req: http.IncomingMessage): string => {
-    const remote = req.socket.remoteAddress ?? "unknown";
-    const isLoopback = remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
-    if (isLoopback) {
-      const fwd = req.headers["x-forwarded-for"];
-      const fwdVal = Array.isArray(fwd) ? fwd[0] : fwd;
-      const firstHop = fwdVal?.split(",")[0]?.trim();
-      if (firstHop) {
-        return firstHop;
-      }
-    }
-    return remote;
-  };
+  const getClientRateLimitKey = (req: http.IncomingMessage): string =>
+    rateLimitKey(req.socket.remoteAddress, req.headers["x-forwarded-for"], Boolean(publicUrl));
 
-  const isAuthRateLimited = (req: http.IncomingMessage): boolean => {
-    const ip = getClientRateLimitKey(req);
-    const now = Date.now();
-    const recent = (failedAuthByIp.get(ip) ?? []).filter((ts) => now - ts < 60_000);
-    if (recent.length >= 30) {
-      failedAuthByIp.set(ip, recent);
-      return true;
-    }
-    return false;
-  };
+  const isAuthRateLimited = (req: http.IncomingMessage): boolean =>
+    failedAuth.isLimited(getClientRateLimitKey(req));
 
   const recordAuthFailure = (req: http.IncomingMessage): void => {
-    const ip = getClientRateLimitKey(req);
-    const now = Date.now();
-    const recent = (failedAuthByIp.get(ip) ?? []).filter((ts) => now - ts < 60_000);
-    recent.push(now);
-    failedAuthByIp.set(ip, recent);
+    failedAuth.record(getClientRateLimitKey(req));
   };
 
   const isAuthorizedToken = (token: string | undefined, lockedSlug?: string): boolean => {

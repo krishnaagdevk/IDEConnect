@@ -38,6 +38,8 @@ export interface RunChecksResult {
 }
 
 export interface RunChecksOptions {
+  /** Per-chat key so "rerun failed" / "unchanged" state is not shared between clients. */
+  clientKey?: string;
   root: string;
   cwd: string;
   which?: CheckName[];
@@ -108,7 +110,7 @@ function buildOutputTail(stdout: string, stderr: string, maxChars = 1200): strin
  */
 export async function executeChecks(options: RunChecksOptions): Promise<RunChecksResult> {
   const detected = await detectChecks(options.root, options.cwd);
-  const stateKey = `${path.resolve(options.root)}::${path.resolve(options.cwd)}`;
+  const stateKey = `${options.clientKey ?? ""}::${path.resolve(options.root)}::${path.resolve(options.cwd)}`;
 
   const prevSnapshot = lastSnapshotByKey.get(stateKey);
   const currentSnapshot = await computeFastTreeSnapshot(options.cwd);

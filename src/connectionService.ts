@@ -3,8 +3,10 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { Logger } from "./logger.js";
 import type { McpHttpServerHandle, McpSessionSummary } from "./mcp/server.js";
+import { detectUrlChange, restartProviderOrder } from "./tunnel/urlChange.js";
 import { probeMcpEndpoint } from "./mcp/selfTest.js";
 import type { ActivityBus } from "./audit/activityBus.js";
+import { PermissionManager } from "./security/permissionManager.js";
 import { resolveNgrokStaticDomain, staticDomainSource } from "./ngrok/config.js";
 import { ngrokAuthtokenSource, resolveNgrokAuthtokenSecure } from "./ngrok/secrets.js";
 import type { NgrokTunnelHandle } from "./ngrok/tunnel.js";
@@ -13,6 +15,7 @@ import { buildProviderOrder } from "./tunnel/providerOrder.js";
 import { workspaceFolderName } from "./workspace/filesystem.js";
 import { revertEditBatch } from "./workspace/undoExecutor.js";
 import { StatusBarController } from "./ui/statusBar.js";
+import { shouldShowAutonomyNotice, turboOffLevel } from "./ui/turboIndicator.js";
 import {
   ConnectorPanel,
   type ConnectorPanelState,
@@ -22,7 +25,7 @@ import type { AppServices } from "./core/appServices.js";
 import type { ToolPermissionStore } from "./security/toolPermissions.js";
 import { appendTokenToMcpUrl } from "./auth/authenticationManager.js";
 import { profileUrl } from "./ui/wizard/wizardLogic.js";
-import type { ToolProfile } from "./mcp/toolDefinitions.js";
+import { explicitToolProfile, type ToolProfile } from "./mcp/toolDefinitions.js";
 import {
   buildAiSetupPrompt,
   buildClientMcpConfig,
@@ -45,6 +48,9 @@ import {
   unregisterWindowFromHub,
   type HubConnectionInfo,
 } from "./hub/hubClient.js";
+
+const AUTONOMY_BEFORE_TURBO_KEY = "workspacemcp.autonomyBeforeTurbo";
+const AUTONOMY_NOTICE_KEY = "workspacemcp.autonomyNoticeHandled";
 
 const SETUP_DOCS_URL =
   "https://ngrok.com/docs/guides/other-guides/using-ngrok-with-vs-code/#install-ngrok";
@@ -98,6 +104,7 @@ export class ConnectionService {
     this.statusBar = statusBar;
     this.panel = panel;
     context.subscriptions.push(this.log);
+    this.refreshTurboIndicator();
   }
 
   getPublicConnectorUrl(): string | undefined {
@@ -122,6 +129,44 @@ export class ConnectionService {
 
   getConnectedSessions(): McpSessionSummary[] {
     return this.mcp?.listSessions() ?? [];
+  }
+
+  /** Pause/Resume one chat from the sidebar. Unknown ids are ignored. */
+  setChatPaused(chatId: string, on: boolean): void {
+    const chat = this.services.activeClients.list().find((c) => c.chatId === chatId);
+    if (!chat) {
+      return;
+    }
+    this.services.activeClients.setPaused(chatId, on);
+    if (!on) {
+      PermissionManager.resumeClient(chat.clientName);
+    }
+    this.auditChat(on ? "chat.pause" : "chat.resume", chat.clientName);
+  }
+
+  /** Pause, deny the chat's waiting approvals and kill the processes it owns. Files stay. */
+  async stopChat(chatId: string): Promise<void> {
+    const chat = this.services.activeClients.list().find((c) => c.chatId === chatId);
+    if (!chat) {
+      return;
+    }
+    this.services.activeClients.setPaused(chatId, true);
+    for (const p of PermissionManager.listPendingApprovals()) {
+      if (p.client === chat.clientName) {
+        PermissionManager.resolvePendingApproval(p.id, "deny");
+      }
+    }
+    const ended = (await this.services.processes?.stopOwned(chatId)) ?? 0;
+    this.auditChat("chat.stop", chat.clientName);
+    void vscode.window.showInformationMessage(
+      `WorkspaceMCP: stopped ${chat.clientName}. ${ended} running process${ended === 1 ? "" : "es"} ended.`,
+    );
+  }
+
+  private auditChat(operation: string, client: string): void {
+    void this.services.audit
+      .record({ operation, client, result: "ALLOWED", decision: "user-allow" })
+      .catch(() => undefined);
   }
 
   getPanelState(): ConnectorPanelState {
@@ -154,6 +199,7 @@ export class ConnectionService {
       redoableEditCount: this.services.editHistory.redoSize,
       warning: this.lastWarning,
       error: this.lastError,
+      urlChanged: this.urlChanged,
     };
   }
 
@@ -209,7 +255,7 @@ export class ConnectionService {
 
   /**
    * Turbo Mode = "never prompt". It is a view over `workspacemcp.autonomy` (the single source of
-   * truth, `unrestricted` by default), plus the legacy `turboMode` flag.
+   * truth, `workspace-auto` by default), plus the legacy `turboMode` flag.
    */
   isTurboMode(): boolean {
     const cfg = vscode.workspace.getConfiguration("workspacemcp");
@@ -219,13 +265,56 @@ export class ConnectionService {
     );
   }
 
+  private turboOffAt: number | undefined;
+  private turboTimer: ReturnType<typeof setInterval> | undefined;
+
+  /** Syncs the status bar with Turbo state and runs the optional auto-off timer. */
+  refreshTurboIndicator(): void {
+    const on = this.isTurboMode();
+    if (!on) {
+      this.turboOffAt = undefined;
+    }
+    if (on && this.turboOffAt === undefined) {
+      const minutes = vscode.workspace
+        .getConfiguration("workspacemcp")
+        .get<number>("turbo.autoOffMinutes", 0);
+      if (Number.isFinite(minutes) && minutes > 0) {
+        this.turboOffAt = Date.now() + minutes * 60_000;
+      }
+    }
+    if (this.turboOffAt !== undefined && !this.turboTimer) {
+      this.turboTimer = setInterval(() => {
+        if (this.turboOffAt !== undefined && Date.now() >= this.turboOffAt) {
+          this.turboOffAt = undefined;
+          void this.toggleTurboMode();
+          return;
+        }
+        this.refreshTurboIndicator();
+      }, 30_000);
+      this.turboTimer.unref?.();
+    }
+    if (this.turboOffAt === undefined && this.turboTimer) {
+      clearInterval(this.turboTimer);
+      this.turboTimer = undefined;
+    }
+    this.statusBar.setTurbo(on, this.turboOffAt ? this.turboOffAt - Date.now() : undefined);
+  }
+
   async toggleTurboMode(): Promise<boolean> {
     const next = !this.isTurboMode();
     const cfg = vscode.workspace.getConfiguration("workspacemcp");
     try {
+      if (next) {
+        await this.context.globalState.update(
+          AUTONOMY_BEFORE_TURBO_KEY,
+          cfg.get<string>("autonomy", "ask"),
+        );
+      }
       await cfg.update(
         "autonomy",
-        next ? "unrestricted" : "ask",
+        next
+          ? "unrestricted"
+          : turboOffLevel(this.context.globalState.get<string>(AUTONOMY_BEFORE_TURBO_KEY)),
         vscode.ConfigurationTarget.Global,
       );
       if (cfg.get<boolean>("turboMode", false)) {
@@ -246,7 +335,7 @@ export class ConnectionService {
       })
       .catch(() => undefined);
     this.log.info(`Turbo Mode ${next ? "ENABLED" : "DISABLED"}`);
-    this.statusBar.setTurboCountdown(undefined);
+    this.refreshTurboIndicator();
     this.panel.update();
     vscode.window.showInformationMessage(
       next
@@ -254,6 +343,38 @@ export class ConnectionService {
         : "WorkspaceMCP Turbo Mode OFF: approval prompts restored.",
     );
     return next;
+  }
+
+  /**
+   * Once, for users who finished setup while the default was "no prompts": tell them commands and
+   * deletes now ask first. The flag is set up front (also on fresh installs) so it never repeats.
+   */
+  async maybeShowAutonomyNotice(): Promise<void> {
+    const cfg = vscode.workspace.getConfiguration("workspacemcp");
+    const gs = this.context.globalState;
+    const show = shouldShowAutonomyNotice({
+      explicitlySet: cfg.inspect("autonomy")?.globalValue !== undefined,
+      legacyTurbo: cfg.get<boolean>("turboMode", false),
+      completedSetup: gs.get<boolean>("workspacemcp.hasCompletedSetup", false),
+      alreadyHandled: gs.get<boolean>(AUTONOMY_NOTICE_KEY, false),
+    });
+    if (gs.get<boolean>(AUTONOMY_NOTICE_KEY, false) !== true) {
+      await gs.update(AUTONOMY_NOTICE_KEY, true);
+    }
+    if (!show) {
+      return;
+    }
+    const timeoutMs = cfg.get<number>("approvalTimeoutMs", 45_000);
+    const secs = Math.round(timeoutMs / 1000);
+    const choice = await vscode.window.showInformationMessage(
+      "WorkspaceMCP now asks before AI chats run commands or delete files. File edits still apply automatically." +
+        (secs > 0 ? ` A prompt you don't answer in ${secs} seconds is refused.` : ""),
+      "Keep no prompts (Turbo)",
+      "OK",
+    );
+    if (choice === "Keep no prompts (Turbo)" && !this.isTurboMode()) {
+      await this.toggleTurboMode();
+    }
   }
 
   showConnectorPanel(step?: PanelViewStep): void {
@@ -353,7 +474,7 @@ export class ConnectionService {
       const projectIdentity = { slug: this.projectSlug, name: primaryFolder.name };
 
       const requireAuth = config.get<boolean>("mcp.requireAuth", true);
-      const toolProfile = config.get<"lite" | "core" | "full">("toolProfile", "core");
+      const toolProfile = explicitToolProfile(config);
       if (publicEnabled && !requireAuth) {
         const msg =
           "Refusing to start a public tunnel with MCP authentication disabled. Enable workspacemcp.mcp.requireAuth first.";
@@ -379,6 +500,7 @@ export class ConnectionService {
           hubSecret,
           projectIdentity,
           onAuthChanged: () => this.syncAuthToHub(),
+          onPrimaryTokenInUrl: () => this.warnPrimaryTokenInUrl(),
         });
       } catch (err) {
         if (preferredPort > 0 && configuredPort === 0) {
@@ -395,6 +517,7 @@ export class ConnectionService {
             hubSecret,
             projectIdentity,
             onAuthChanged: () => this.syncAuthToHub(),
+            onPrimaryTokenInUrl: () => this.warnPrimaryTokenInUrl(),
           });
         } else {
           throw err;
@@ -517,6 +640,7 @@ export class ConnectionService {
       this.syncTunnelHost();
       this.applyConnectedUi(usedPublicTunnel);
       if (usedPublicTunnel) {
+        this.noteConnectorUrl(this.connectorUrl);
         this.startHealthLoop();
       } else {
         this.stopHealthLoop();
@@ -532,6 +656,46 @@ export class ConnectionService {
     } finally {
       this.starting = false;
     }
+  }
+
+  /**
+   * Remembers the public URL across restarts and tells you when it changed, because every chat
+   * still pointing at the old address will fail until you update it.
+   */
+  private urlChanged = false;
+
+  private noteConnectorUrl(url: string | undefined): void {
+    if (!url) {
+      return;
+    }
+    const key = "workspacemcp.lastPublicUrl";
+    const previous = this.context.globalState.get<string>(key);
+    void this.context.globalState.update(key, url);
+    if (!detectUrlChange(previous, url)) {
+      return;
+    }
+    this.log.warn(`Public URL changed: ${previous} -> ${url}`);
+    this.urlChanged = true;
+    this.lastWarning =
+      "Public URL changed. Update it in every connected chat (Grok, Gemini, ChatGPT…). A ngrok static domain keeps it stable.";
+    this.panel.update();
+    void this.services.audit
+      .record({
+        operation: "tunnel.urlChanged",
+        result: "ALLOWED",
+        decision: "policy",
+        detail: "Public URL changed; connected chats must be updated",
+      })
+      .catch(() => undefined);
+    void vscode.window
+      .showWarningMessage(this.lastWarning, "Copy new URL", "Open ngrok docs")
+      .then((c) => {
+        if (c === "Copy new URL") {
+          void this.copyConnectorUrl();
+        } else if (c === "Open ngrok docs") {
+          void vscode.env.openExternal(vscode.Uri.parse(SETUP_DOCS_URL));
+        }
+      });
   }
 
   /** Lets the MCP server accept browser requests (OAuth sign-in form) from the public tunnel host. */
@@ -692,6 +856,8 @@ export class ConnectionService {
       return;
     }
     await vscode.env.clipboard.writeText(this.connectorUrl);
+    this.urlChanged = false;
+    this.panel.update();
     vscode.window.showInformationMessage("WorkspaceMCP connector URL copied to clipboard.");
   }
 
@@ -782,6 +948,22 @@ export class ConnectionService {
     const record = await this.services.auth.getOrCreateUrlToken(`${options.label} URL`, "full");
     await this.syncAuthToHub();
     return appendTokenToMcpUrl(url, record.token);
+  }
+
+  private primaryUrlWarned = false;
+
+  /** Once per VS Code session: a chat is using the master token in its URL. */
+  private warnPrimaryTokenInUrl(): void {
+    if (this.primaryUrlWarned) {
+      return;
+    }
+    this.primaryUrlWarned = true;
+    void vscode.window
+      .showWarningMessage(
+        "A chat is using your master token in its URL. Replace it with a separate URL you can revoke.",
+        "Copy safer URL",
+      )
+      .then((choice) => (choice ? this.copyAuthenticatedConnectorUrl() : undefined));
   }
 
   async copyAuthenticatedConnectorUrl(): Promise<void> {
@@ -979,6 +1161,11 @@ export class ConnectionService {
       return;
     }
 
+    if (authMode === "token") {
+      // A separate URL token, so the plugin file never carries the master token.
+      token = (await this.services.auth.getOrCreateUrlToken("Kimi URL", "full")).token;
+      await this.syncAuthToHub();
+    }
     const archive = buildKimiPluginArchive({
       endpointUrl: this.connectorUrl,
       token,
@@ -1081,7 +1268,11 @@ export class ConnectionService {
   }
 
   async dispose(): Promise<void> {
-    this.statusBar.setTurboCountdown(undefined);
+    if (this.turboTimer) {
+      clearInterval(this.turboTimer);
+      this.turboTimer = undefined;
+    }
+    this.statusBar.setTurbo(false);
     await this.stopInternal();
   }
 
@@ -1207,6 +1398,7 @@ export class ConnectionService {
         this.statusBar.setStatus("connected", this.connectorUrl);
         this.panel.update();
         this.log.info(`Hub reconnected: ${this.connectorUrl}`);
+        this.noteConnectorUrl(this.connectorUrl);
         return;
       }
 
@@ -1214,37 +1406,37 @@ export class ConnectionService {
         await this.tunnel.stop().catch(() => undefined);
         this.tunnel = undefined;
       }
-      const publicProvider = config.get<PublicTunnelProvider>("public.provider", "ngrok");
-      if (publicProvider === "cloudflare") {
-        const { startCloudflareQuickTunnel } = await import("./cloudflare/quickTunnel.js");
-        this.tunnel = await startCloudflareQuickTunnel(
-          this.mcp.port,
-          this.log,
-          config.get<string>("cloudflared.path", ""),
-        );
-      } else {
-        const authtoken = await resolveNgrokAuthtokenSecure(
-          this.context,
-          config.get<string>("ngrok.authtoken", ""),
-        );
-        if (!authtoken) {
-          throw new Error("ngrok authtoken not configured");
+      const configuredProvider = config.get<PublicTunnelProvider>("public.provider", "ngrok");
+      const authtoken = await resolveNgrokAuthtokenSecure(
+        this.context,
+        config.get<string>("ngrok.authtoken", ""),
+      );
+      // Restart whatever was actually running (startup may have fallen back to Cloudflare),
+      // then the other provider, instead of blindly using the configured one.
+      const order = restartProviderOrder(
+        this.publicProvider,
+        configuredProvider,
+        Boolean(authtoken),
+      );
+      const failures: string[] = [];
+      let restarted = false;
+      for (const provider of order) {
+        const attempt = await this.tryDirectTunnel(provider, this.mcp.port, config, authtoken);
+        if (attempt.ok) {
+          restarted = true;
+          break;
         }
-        const staticDomain = resolveNgrokStaticDomain(config.get<string>("ngrok.domain", ""));
-        const allowEphemeralFallback = config.get<boolean>("ngrok.allowEphemeralFallback", false);
-        const { startNgrokTunnel } = await import("./ngrok/tunnel.js");
-        this.tunnel = await startNgrokTunnel(
-          this.mcp.port,
-          { authtoken, staticDomain, allowEphemeralFallback },
-          this.log,
-        );
+        failures.push(attempt.reason);
       }
-      this.connectorUrl = this.tunnel.connectorUrl;
+      if (!restarted) {
+        throw new Error(failures.join(" ") || "no public tunnel provider available");
+      }
       this.consecutiveTunnelFailures = 0;
       this.syncTunnelHost();
       this.statusBar.setStatus("connected", this.connectorUrl);
       this.panel.update();
       this.log.info(`Public tunnel reconnected: ${this.connectorUrl}`);
+      this.noteConnectorUrl(this.connectorUrl);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       this.log.error(`Tunnel reconnect failed: ${msg}`);

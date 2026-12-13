@@ -1,5 +1,5 @@
+import { isInsideRoot } from "../workspace/pathInside.js";
 import * as fs from "node:fs/promises";
-import * as path from "node:path";
 import { WorkspaceMCPError } from "../core/errors.js";
 import type { WorkspaceManager } from "../security/workspaceManager.js";
 import { normalizeRelativePath } from "../security/sensitivePathDetector.js";
@@ -24,8 +24,5 @@ export async function resolveCommandCwd(
 }
 
 export function isPathInsideRoot(root: string, target: string): boolean {
-  const rootNorm = path.resolve(root);
-  const targetNorm = path.resolve(target);
-  const rel = path.relative(rootNorm, targetNorm);
-  return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
+  return isInsideRoot(root, target);
 }

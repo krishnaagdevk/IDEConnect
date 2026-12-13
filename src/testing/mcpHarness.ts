@@ -20,9 +20,13 @@ import {
 } from "./vscodeStub.js";
 
 export interface McpHarnessOptions {
+  /** Defaults to "core"; pass `undefined` explicitly to leave the profile unconfigured. */
   toolProfile?: ToolProfile;
   requireAuth?: boolean;
   config?: Record<string, unknown>;
+  hubSecret?: string;
+  onPrimaryTokenInUrl?: () => void;
+  sessionMode?: "stateless" | "stateful";
 }
 
 export interface McpToolCallResult {
@@ -130,7 +134,10 @@ export class McpTestHarness {
       preferredPort: 0,
       auth: services.auth,
       requireAuth: options.requireAuth ?? true,
-      toolProfile: options.toolProfile ?? "core",
+      toolProfile: "toolProfile" in options ? options.toolProfile : "core",
+      hubSecret: options.hubSecret,
+      onPrimaryTokenInUrl: options.onPrimaryTokenInUrl,
+      sessionMode: options.sessionMode,
     });
 
     return new McpTestHarness(rootDir, workspaceDir, storageDir, services, token, server);

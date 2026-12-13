@@ -80,6 +80,8 @@ export async function* parseGeminiSseLines(
   lines: AsyncIterable<string>,
 ): AsyncIterable<LlmStreamChunk> {
   let sawToolCall = false;
+  // Gemini repeats running totals on every chunk, so only the last one is reported.
+  let usage: Extract<LlmStreamChunk, { type: "usage" }> | undefined;
   for await (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line.startsWith("data:")) {
@@ -121,7 +123,7 @@ export async function* parseGeminiSseLines(
       }
     }
     if (parsed.usageMetadata) {
-      yield {
+      usage = {
         type: "usage",
         usage: {
           inputTokens: parsed.usageMetadata.promptTokenCount ?? 0,
@@ -130,6 +132,9 @@ export async function* parseGeminiSseLines(
       };
     }
     if (candidate?.finishReason === "STOP" || candidate?.finishReason === "MAX_TOKENS") {
+      if (usage) {
+        yield usage;
+      }
       yield {
         type: "done",
         finishReason: sawToolCall
@@ -140,6 +145,9 @@ export async function* parseGeminiSseLines(
       };
       return;
     }
+  }
+  if (usage) {
+    yield usage;
   }
   yield { type: "done", finishReason: sawToolCall ? "tool_calls" : "stop" };
 }

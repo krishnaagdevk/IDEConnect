@@ -338,6 +338,16 @@ function registerCommands(context: vscode.ExtensionContext): void {
         await openAuditLogPanel(appServices!.audit);
       }),
     ),
+    vscode.commands.registerCommand(
+      "workspacemcp.recover",
+      withBoot(async () => {
+        if (!connectionService) {
+          return;
+        }
+        const { runRecover } = await import("./ui/recover.js");
+        await runRecover(connectionService);
+      }),
+    ),
     vscode.commands.registerCommand("workspacemcp.sendProblemsToChat", async () => {
       const { sendProblemsToChat } = await import("./ui/shareToChat.js");
       await sendProblemsToChat();
@@ -517,6 +527,7 @@ async function ensureBoot(context: vscode.ExtensionContext): Promise<void> {
     );
     connectionService = new ConnectionService(context, appServices, statusBar, panel);
     panel.bindContext(context, connectionService);
+    void connectionService.maybeShowAutonomyNotice().catch(() => undefined);
 
     if (!workspaceListenersRegistered) {
       workspaceListenersRegistered = true;
@@ -527,6 +538,13 @@ async function ensureBoot(context: vscode.ExtensionContext): Promise<void> {
         vscode.workspace.onDidChangeConfiguration((e) => {
           if (e.affectsConfiguration("workspacemcp")) {
             appServices?.refreshConfig();
+          }
+          if (
+            e.affectsConfiguration("workspacemcp.autonomy") ||
+            e.affectsConfiguration("workspacemcp.turboMode") ||
+            e.affectsConfiguration("workspacemcp.turbo")
+          ) {
+            connectionService?.refreshTurboIndicator();
           }
           if (e.affectsConfiguration("workspacemcp.ngrok.authtoken")) {
             void (async () => {

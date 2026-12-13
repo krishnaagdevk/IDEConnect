@@ -31,6 +31,37 @@ describe("ChatViewStateController", () => {
 
     ctrl.cancelRun();
     assert.equal(signal.aborted, true);
+    assert.equal(ctrl.state.running, true);
+    ctrl.endRun();
     assert.equal(ctrl.state.running, false);
+  });
+
+  it("adds usage across runs, explains early endings and resets only when idle", () => {
+    const ctrl = new ChatViewStateController();
+    for (const task of ["one", "two"]) {
+      ctrl.startRun(task);
+      ctrl.applyEvent({ type: "usage", totalUsage: { inputTokens: 1, outputTokens: 1 } });
+      ctrl.applyEvent({ type: "usage", totalUsage: { inputTokens: 10, outputTokens: 2 } });
+      ctrl.applyEvent({ type: "done", finalText: "", iterations: 1, reason: "token_budget" });
+      assert.equal(ctrl.state.running, true);
+      assert.match(ctrl.state.error ?? "", /token limit/);
+      ctrl.reset();
+      assert.ok(ctrl.state.turns.length > 0);
+      ctrl.endRun();
+    }
+    assert.deepEqual(ctrl.state.totalUsage, { inputTokens: 20, outputTokens: 4 });
+
+    ctrl.history.push({ role: "user", content: "x" });
+    ctrl.state.checkpointId = "ckpt";
+    ctrl.reset();
+    assert.deepEqual(ctrl.state.turns, []);
+    assert.deepEqual(ctrl.history, []);
+    assert.deepEqual(ctrl.state.totalUsage, { inputTokens: 0, outputTokens: 0 });
+    assert.equal(ctrl.state.error, undefined);
+    assert.equal(ctrl.state.checkpointId, undefined);
+
+    ctrl.startRun("three");
+    ctrl.applyEvent({ type: "usage", totalUsage: { inputTokens: 3, outputTokens: 1 } });
+    assert.deepEqual(ctrl.state.totalUsage, { inputTokens: 3, outputTokens: 1 });
   });
 });

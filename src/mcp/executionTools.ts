@@ -1,3 +1,4 @@
+import { isInsideRoot } from "../workspace/pathInside.js";
 import * as path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as vscode from "vscode";
@@ -104,6 +105,7 @@ function registerRunCommand(server: McpServer, ctx: ToolHandlersContext): void {
             : undefined);
 
         const outcome = await ctx.services.jobs.runWithBudget({
+          owner: ctx.getChatId?.(),
           key: `run_command::${absCwd}::${command}::${effectiveShell ?? ""}`,
           command,
           cwd: absCwd,
@@ -189,7 +191,12 @@ function registerProcessTools(server: McpServer, ctx: ToolHandlersContext): void
                 .get<string>("execution.defaultShell", "cmd")
             : undefined);
         try {
-          const started = ctx.services.processes.startProcess(command, absCwd, effectiveShell);
+          const started = ctx.services.processes.startProcess(
+            command,
+            absCwd,
+            effectiveShell,
+            ctx.getChatId?.(),
+          );
           return okJson(started);
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : "Failed to start process.";
@@ -504,6 +511,8 @@ function registerDiagnostics(server: McpServer, ctx: ToolHandlersContext): void 
 }
 
 const lastFailedByRoot = new Map<string, string[]>();
+const failedKey = (ctx: ToolHandlersContext): string =>
+  `${ctx.getClientKey?.() ?? ""}::${ctx.workspace.primary.root}`;
 
 function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
   server.registerTool(
@@ -533,8 +542,7 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
         const project = await detectProject(ctx.workspace.primary.root);
         let cmd = await resolveTestCommand(ctx.workspace.primary.root, command, test);
         const effectiveTestName =
-          test_name ??
-          (rerun_failed ? lastFailedByRoot.get(ctx.workspace.primary.root)?.[0] : undefined);
+          test_name ?? (rerun_failed ? lastFailedByRoot.get(failedKey(ctx))?.[0] : undefined);
         cmd = buildTargetedTestCommand(cmd, project.kind, {
           file,
           testName: effectiveTestName,
@@ -550,6 +558,7 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
             ? cfg.get<string>("execution.defaultShell", "cmd")
             : undefined;
         const outcome = await ctx.services.jobs.runWithBudget({
+          owner: ctx.getChatId?.(),
           key: `run_tests::${absCwd}::${cmd}`,
           command: cmd,
           cwd: absCwd,
@@ -569,9 +578,9 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
         }
         const summary = parseTestSummary(outcome.stdout, outcome.stderr);
         if (summary?.failedTests?.length) {
-          lastFailedByRoot.set(ctx.workspace.primary.root, summary.failedTests);
+          lastFailedByRoot.set(failedKey(ctx), summary.failedTests);
         } else if (outcome.success) {
-          lastFailedByRoot.delete(ctx.workspace.primary.root);
+          lastFailedByRoot.delete(failedKey(ctx));
         }
         ctx.services.context.recordCheckResult(outcome.success);
         const limitChars = clampMaxChars(max_chars, DEFAULT_COMMAND_MAX_CHARS);
@@ -635,6 +644,7 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
         const syncBudgetMs = getSyncBudgetMs();
 
         const res = await executeChecks({
+          clientKey: ctx.getClientKey?.(),
           root: ctx.workspace.primary.root,
           cwd: absCwd,
           which,
@@ -657,6 +667,7 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
           },
           runner: async (cmd, runCwd, stageTimeout) => {
             const outcome = await ctx.services.jobs.runWithBudget({
+              owner: ctx.getChatId?.(),
               key: `run_checks::${runCwd}::${cmd}`,
               command: cmd,
               cwd: runCwd,
@@ -819,7 +830,7 @@ function registerHttpRequest(server: McpServer, ctx: ToolHandlersContext): void 
       inputSchema: {
         method: z.string(),
         url: z.string(),
-        headers: z.record(z.string()).optional(),
+        headers: z.record(z.string(), z.string()).optional(),
         body: z.string().optional(),
         timeout_ms: z.number().int().positive().optional(),
         max_chars: z
@@ -1133,8 +1144,7 @@ function severityLabel(sev: vscode.DiagnosticSeverity): string {
 }
 
 function isPathInsideRoot(fsPath: string, root: string): boolean {
-  const rel = path.relative(root, fsPath);
-  return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
+  return isInsideRoot(root, fsPath);
 }
 
 function relativeToWorkspace(fsPath: string, roots: string[]): string {

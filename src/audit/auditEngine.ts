@@ -31,7 +31,7 @@ const MAX_FILE_BYTES = 2.5 * 1024 * 1024; // 5 MB max across audit.jsonl + audit
 const ROTATE_CHECK_INTERVAL = 50;
 const SESSION_IDLE_MS = 30 * 60 * 1000;
 
-const tokenSessionState = new Map<string, { sessionId: string; lastSeen: number }>();
+export const tokenSessionState = new Map<string, { sessionId: string; lastSeen: number }>();
 
 export function sanitizeSessionHeader(raw: string | string[] | undefined): string | undefined {
   const val = Array.isArray(raw) ? raw[0] : raw;
@@ -62,6 +62,12 @@ export function resolveSessionId(options: {
   if (prev && now - prev.lastSeen < SESSION_IDLE_MS) {
     prev.lastSeen = now;
     return prev.sessionId;
+  }
+  // Drop idle entries whenever a new session starts so the map cannot grow without bound.
+  for (const [k, v] of tokenSessionState) {
+    if (now - v.lastSeen >= SESSION_IDLE_MS) {
+      tokenSessionState.delete(k);
+    }
   }
   const nextId = `ses_${randomUUID().slice(0, 12)}`;
   tokenSessionState.set(key, { sessionId: nextId, lastSeen: now });

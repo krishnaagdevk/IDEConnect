@@ -43,3 +43,33 @@ New tests: git-branch / `--out` policy cases, refresh with wrong `client_id`, `.
 15. **Per-tool rate limits / quotas** per token (budget module already exists in `core/budget.ts`).
 16. **Export audit log** (CSV/JSON) from the audit view.
 17. **Telemetry-free crash report bundle** (logs redacted via `redactSecrets`) from the status menu, for easier bug reports.
+
+
+---
+
+## Status update, 2026-12-11 (phases 0 to 5)
+
+Done since the backlog above was written:
+
+| Backlog # | Item | Status |
+|-----------|------|--------|
+| 1 | License | `LICENSE` (MIT) added; `package.json` `license` is now `MIT`; `homepage` set; duplicate keyword removed |
+| 2 | zod advisory | Upgraded to zod 4.6.7; `npm audit` reports 0 vulnerabilities |
+| 3 | `allowPrimaryTokenInUrl` | **Still on by default.** Needs a per-chat token migration first (owner decision) |
+| 6 | `.gitattributes` | Added (`* text=auto eol=lf`) |
+| 8 | Duplicate "path inside root" helpers | One helper, `workspace/pathInside.ts` (`isInsideRoot`, `relativeInsideRoot`) |
+| 9 | Giant files | Partly split: panel CSS, diff preview helpers and git/context tools moved out. `connectionService.ts`, `executionTools.ts` and the rest of `tools.ts` are still large |
+| 10 | `node --check` / `tsc` flags, `.localhost` | Only the exact safe forms run without approval; `.localhost` names must resolve to loopback |
+| 11 | Secrets split across output chunks | Polling returns whole lines only while a process runs |
+| 13-16 | Token expiry UI, progress, quotas | Not done (audit export already existed) |
+
+New in the same pass (several chats working in parallel, connection reliability, UX):
+
+- Per-chat identity, grants, read-before-edit tracking and undo; per-file write lock.
+- Tunnel restart uses the running provider; public URL changes are detected, audited and shown in the sidebar.
+- Hub failed-auth limiter no longer trusts spoofable forwarded headers.
+- Turbo ON status bar item, optional auto-off (`workspacemcp.turbo.autoOffMinutes`).
+- Sidebar: connected chats, health, URL-changed alert, Send Problems / Send Terminal, Recover.
+- One approval dialog format (what, target, risk, Allow / Allow for session / Deny).
+
+Findings from the earlier audit that were already fixed in code before this pass: the permissions screen lists every tool category, and the self-test checks the tool result, not only the HTTP status.

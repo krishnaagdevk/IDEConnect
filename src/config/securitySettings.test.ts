@@ -17,6 +17,7 @@ describe("package.json security settings scope", () => {
     const requiredMachineKeys = [
       "workspacemcp.autonomy",
       "workspacemcp.turboMode",
+      "workspacemcp.turbo.autoOffMinutes",
       "workspacemcp.mcp.requireAuth",
       "workspacemcp.mcp.port",
       "workspacemcp.ngrok.enabled",
@@ -42,5 +43,19 @@ describe("package.json security settings scope", () => {
     for (const key of requiredMachineKeys) {
       assert.equal(props[key]?.scope, "machine", `Expected scope=machine for ${key}`);
     }
+  });
+});
+
+describe("package.json autonomy default", () => {
+  it("asks before commands and deletes by default", () => {
+    const pkg = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), "package.json"), "utf8"),
+    ) as {
+      contributes: { configuration: { properties: Record<string, { default?: unknown }> } };
+    };
+    assert.equal(
+      pkg.contributes.configuration.properties["workspacemcp.autonomy"]?.default,
+      "workspace-auto",
+    );
   });
 });

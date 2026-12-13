@@ -10,7 +10,7 @@ export interface AgentTemplate {
 const CORE_LOOP = [
   "Work with WorkspaceMCP in this strict loop:",
   "1. Call `start_session` first to load project context, git state, checks, and rules.",
-  "2. State a short plan before editing.",
+  "2. State a short plan before editing and save it with `update_project_context` (currentObjective, activeTask, todos); send todos_done as items finish.",
   "3. Call `create_checkpoint` before multi-file edits.",
   "4. Batch reads (`read_files`); always read before editing. Prefer small diffs with `edit_file` or `apply_patch`.",
   "5. Run `run_checks` after edits. Fix failures (at most 3 attempts, then stop and ask).",

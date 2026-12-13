@@ -84,3 +84,21 @@ setInterval(() => {}, 1000);
     }
   });
 });
+
+describe("ProcessManager.stopOwned", () => {
+  it("ends only that owner's running processes", async () => {
+    const pm = new ProcessManager(EXECUTION_LIMIT_DEFAULTS);
+    const cmd = process.platform === "win32" ? "ping -n 30 127.0.0.1 >nul" : "sleep 30";
+    const mine = pm.startProcess(cmd, os.tmpdir(), undefined, "a");
+    const theirs = pm.startProcess(cmd, os.tmpdir(), undefined, "b");
+    try {
+      assert.equal(await pm.stopOwned("a"), 1);
+      // Windows may report "exited": the close event can land before stopProcess marks it.
+      assert.notEqual(pm.getSummary(mine.processId)?.status, "running");
+      assert.equal(pm.getSummary(theirs.processId)?.status, "running");
+    } finally {
+      await pm.stopProcess(theirs.processId, true);
+      pm.disposeAll();
+    }
+  });
+});

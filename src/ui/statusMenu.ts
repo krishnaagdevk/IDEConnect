@@ -137,6 +137,24 @@ export async function showStatusMenu(connectionService: ConnectionService): Prom
   }
 
   items.push({
+    label: "$(history) Recover…",
+    detail: "Undo, file history, review changes, restore a checkpoint",
+    action: () => vscode.commands.executeCommand("workspacemcp.recover"),
+  });
+
+  items.push({
+    label: "$(error) Send Problems to Chat",
+    detail: "Copy VS Code Problems in a clean format for Gemini / ChatGPT / Grok",
+    action: () => vscode.commands.executeCommand("workspacemcp.sendProblemsToChat"),
+  });
+
+  items.push({
+    label: "$(terminal) Send Terminal Output to Chat",
+    detail: "Copy the active terminal's output, cleaned, for a chat to fix",
+    action: () => vscode.commands.executeCommand("workspacemcp.sendTerminalToChat"),
+  });
+
+  items.push({
     label: "$(shield) Manage Client Tokens…",
     detail: "See last used, change access level, set expiry, copy or revoke tokens",
     action: () => vscode.commands.executeCommand("workspacemcp.manageTokens"),

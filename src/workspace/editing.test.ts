@@ -403,3 +403,30 @@ describe("hardened editing & patch safety", () => {
     );
   });
 });
+
+import { test as undoScopeTest } from "node:test";
+import assertUndo from "node:assert/strict";
+import { EditHistoryStore as ScopedEditHistory, runWithEditOwner } from "./editing.js";
+
+undoScopeTest("undo without a path only pops the calling client's edits", async () => {
+  const store = new ScopedEditHistory(30);
+  const snap = (path: string) => ({
+    path,
+    previousContent: "x",
+    existed: true,
+    tool: "write_file",
+    timestamp: Date.now(),
+  });
+  await runWithEditOwner("grok", async () => store.record(snap("a.ts")));
+  await runWithEditOwner("gemini", async () => store.record(snap("b.ts")));
+  const geminiUndo = store.popLatestBatch(undefined, "gemini");
+  assertUndo.deepEqual(
+    geminiUndo.map((s) => s.path),
+    ["b.ts"],
+  );
+  // Gemini has nothing left; Grok's edit must stay untouched.
+  assertUndo.deepEqual(store.popLatestBatch(undefined, "gemini"), []);
+  assertUndo.equal(store.size, 1);
+  // Explicit path ignores ownership; no clientKey (VS Code UI) stays global.
+  assertUndo.equal(store.popLatestBatch("a.ts", "gemini").length, 1);
+});

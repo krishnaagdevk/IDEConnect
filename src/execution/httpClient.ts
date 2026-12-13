@@ -1,7 +1,45 @@
 import * as http from "node:http";
 import * as https from "node:https";
+import * as dns from "node:dns/promises";
+import * as net from "node:net";
 import type { ExecutionLimits } from "../config/executionLimitsDefaults.js";
 import { redactSecrets, truncateUtf8 } from "./outputRedaction.js";
+
+export function isLoopbackAddress(addr: string): boolean {
+  if (net.isIPv4(addr)) {
+    return addr.startsWith("127.");
+  }
+  const a = addr.toLowerCase();
+  return a === "::1" || a === "::ffff:127.0.0.1" || /^::ffff:127\./.test(a);
+}
+
+type LookupAll = (host: string) => Promise<Array<{ address: string }>>;
+
+/**
+ * Names like `app.localhost` are resolved by the OS. A crafted hosts file or resolver could point
+ * them off-machine, so require every resolved address to be loopback before connecting.
+ */
+export async function assertResolvesToLoopback(
+  hostname: string,
+  lookup: LookupAll = (h) => dns.lookup(h, { all: true }),
+): Promise<void> {
+  const host = hostname.replace(/^\[|\]$/g, "");
+  if (net.isIP(host)) {
+    if (!isLoopbackAddress(host)) {
+      throw new Error("Only localhost URLs are allowed.");
+    }
+    return;
+  }
+  let addrs: Array<{ address: string }>;
+  try {
+    addrs = await lookup(host);
+  } catch {
+    throw new Error(`Could not resolve ${host}.`);
+  }
+  if (addrs.length === 0 || !addrs.every((a) => isLoopbackAddress(a.address))) {
+    throw new Error(`${host} does not resolve to a loopback address.`);
+  }
+}
 
 const BLOCKED_HOSTS = new Set(["metadata.google.internal", "169.254.169.254"]);
 
@@ -129,6 +167,18 @@ export async function httpRequestLocal(
   limits: ExecutionLimits,
 ): Promise<HttpRequestResult> {
   const url = validateLocalHttpUrl(input.url);
+  try {
+    await assertResolvesToLoopback(url.hostname);
+  } catch (err) {
+    return {
+      status: 0,
+      headers: {},
+      body: "",
+      durationMs: 0,
+      truncated: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
   const method = input.method.toUpperCase();
   const started = Date.now();
 

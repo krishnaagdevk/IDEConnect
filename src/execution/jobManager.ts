@@ -6,6 +6,8 @@ export interface JobRunOptions {
   command: string;
   cwd: string;
   shell?: string;
+  /** Client key of the chat that asked (per-client process fairness). */
+  owner?: string;
   syncBudgetMs: number;
   maxLifetimeMs: number;
 }
@@ -89,7 +91,12 @@ export class JobManager {
       this.activeKeyToId.delete(options.key);
     }
 
-    const started = this.processes.startProcess(options.command, options.cwd, options.shell);
+    const started = this.processes.startProcess(
+      options.command,
+      options.cwd,
+      options.shell,
+      options.owner,
+    );
     const jobId = started.processId;
     const startedAt = Date.now();
 

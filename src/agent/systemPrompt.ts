@@ -1,5 +1,4 @@
-import * as fs from "node:fs/promises";
-import * as path from "node:path";
+import type { SecurityEngine } from "../security/securityEngine.js";
 
 export interface SystemPromptInput {
   repoMap?: string;
@@ -12,16 +11,33 @@ export interface SystemPromptInput {
 
 const INSTRUCTION_CANDIDATES = ["AGENTS.md", "CLAUDE.md", ".workspacemcp/instructions.md"];
 
-export async function loadProjectInstructions(workspaceRoot: string): Promise<string | undefined> {
+/** First usable instructions file, read with the same checks as any tool read. Never prompts. */
+export async function loadProjectInstructions(
+  security: SecurityEngine,
+  maxChars = 6000,
+): Promise<{ path: string; text: string; totalChars: number; truncated: boolean } | undefined> {
   for (const rel of INSTRUCTION_CANDIDATES) {
     try {
-      const raw = await fs.readFile(path.join(workspaceRoot, rel), "utf8");
-      const trimmed = raw.trim();
+      const { displayPath } = await security.validateRead(rel);
+      const real = await security.resolveRealRelativePath(displayPath);
+      if (
+        real === undefined ||
+        security.assertNotHardDenied(displayPath, real).requiresReadPrompt
+      ) {
+        continue;
+      }
+      const file = await security.readTextOrBinaryMetadata(displayPath);
+      const trimmed = file.kind === "text" ? file.content.trim() : "";
       if (trimmed) {
-        return trimmed.length > 6000 ? `${trimmed.slice(0, 6000)}\n...(truncated)` : trimmed;
+        return {
+          path: displayPath,
+          text: trimmed.slice(0, maxChars),
+          totalChars: trimmed.length,
+          truncated: trimmed.length > maxChars,
+        };
       }
     } catch {
-      // try next candidate
+      // missing, denied or unreadable: try the next candidate
     }
   }
   return undefined;

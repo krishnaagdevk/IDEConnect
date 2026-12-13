@@ -1,5 +1,8 @@
 # WorkspaceMCP — Audit Report
 
+> **Status note (2026-12-11):** this report predates several fixes. LB-A-57 (self-test) and LB-A-60 (permissions screen) are already fixed in code, and many P0/P1 items were fixed in earlier passes. See `docs/IMPROVEMENTS.md` ("Status update") and `docs/audit/03-bugs-ux-and-sonnet-plan.md` for the current state.
+
+
 Date: 2026-12-10. Version audited: 1.1.0, branch `chore/baseline-snapshot`, commit `d847fbe`.
 
 > **Do not run this build with a public tunnel on a project that matters until Phase 0 is done.**

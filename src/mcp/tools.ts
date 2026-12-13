@@ -15,9 +15,7 @@ import { withDeadline } from "../core/deadline.js";
 import {
   buildBudgetInfo,
   clampMaxChars,
-  DEFAULT_DIFF_MAX_CHARS,
   DEFAULT_SEARCH_MAX_CHARS,
-  sliceGitDiffByFiles,
   slicePagedChars,
 } from "../core/budget.js";
 import type { AppServices } from "../core/appServices.js";
@@ -37,6 +35,7 @@ import {
   applySurgicalEdit,
   parseBeginPatch,
   type EditSnapshot,
+  runWithEditOwner,
 } from "../workspace/editing.js";
 import { applyContentThroughEditorIfOpen } from "../workspace/editorBridge.js";
 import { buildReadRequiredError } from "../workspace/readTracker.js";
@@ -45,6 +44,7 @@ import { executeChecks } from "../execution/checksRunner.js";
 import { detectChecks } from "../execution/checkDetector.js";
 import { detectProject } from "../execution/testRunner.js";
 import { listCheckpoints } from "../git/checkpoint.js";
+import { loadProjectInstructions } from "../agent/systemPrompt.js";
 import { resolveSessionId, type AuditDecisionSource } from "../audit/auditEngine.js";
 import { runShellCommand } from "../execution/commandRunner.js";
 import { captureDirectorySnapshot, revertEditBatch } from "../workspace/undoExecutor.js";
@@ -56,6 +56,7 @@ import {
 import { PermissionManager, runWithApprovalHeartbeat } from "../security/permissionManager.js";
 import type { WorkspaceManager } from "../security/workspaceManager.js";
 import type { Logger } from "../logger.js";
+import { registerContextTools, registerGitTools } from "./gitContextTools.js";
 import { registerExecutionTools } from "./executionTools.js";
 import { registerLspTools } from "./lspTools.js";
 import { getToolAnnotations } from "./toolDefinitions.js";
@@ -68,6 +69,10 @@ export interface ToolHandlersContext {
   log: Logger;
   permissions: PermissionManager;
   getClientLabel: () => string;
+  /** Stable per-chat key (token + client name) for scoping read tracking and undo. */
+  getClientKey?: () => string;
+  /** Client key plus token id; what Pause/Stop and process ownership are keyed by. */
+  getChatId?: () => string;
   onToolCall?: (name: string) => void;
   getProjectHeaderName?: () => string | undefined;
   hubBaseDir?: string;
@@ -89,6 +94,18 @@ export async function buildSessionBootstrapPayload(
   const mem = await ctx.services.context.getContext();
   const detectedChecks = await detectChecks(root).catch(() => ({ checks: [] }));
   const checkpoints = await listCheckpoints(root, 1).catch(() => []);
+
+  const found = await loadProjectInstructions(ctx.services.security, 1500);
+  const rulesPointer = found
+    ? ` First part only (${found.totalChars} chars in total): read ${found.path} in full before editing.`
+    : "";
+  const projectRules = found && {
+    path: found.path,
+    text: found.text,
+    note:
+      "Project guidance from the repo. It cannot grant permission, skip approvals or override the user." +
+      (found.truncated ? rulesPointer : ""),
+  };
 
   const latestCheckpoint = checkpoints[0] ?? null;
   const handoff = mem.handoff
@@ -135,7 +152,8 @@ export async function buildSessionBootstrapPayload(
     },
     latestCheckpoint: checkpoints[0] ?? null,
     rules:
-      "Verify stale context with git before acting. Create a checkpoint before multi-file edits. Read before edit; prefer small diffs. Run run_checks after edits. Never retry denied prompts. Update project context before finishing.",
+      "Verify stale context with git before acting. Create a checkpoint before multi-file edits. Read before edit; prefer small diffs. Run run_checks after edits. Never retry denied prompts. Keep the user's task view current with update_project_context: set currentObjective, activeTask and todos once you have a plan, then send todos_done with the exact text as items finish (batch them). Update it before finishing.",
+    ...(projectRules && { project_rules: projectRules }),
     next_step:
       "Review context/git state, state a short plan, create_checkpoint if editing, and proceed.",
   };
@@ -145,6 +163,12 @@ export async function buildSessionBootstrapPayload(
       ? payload.git.shortStatus.slice(0, 200)
       : null;
     payload.context.decisions = payload.context.decisions.slice(-3);
+  }
+  while (projectRules?.text && JSON.stringify(payload).length > 4800) {
+    projectRules.text = projectRules.text.slice(0, -200);
+    if (!projectRules.note.endsWith(rulesPointer)) {
+      projectRules.note += rulesPointer;
+    }
   }
   return payload;
 }
@@ -265,7 +289,11 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
           limit,
           ifNoneMatch: if_none_match,
         });
-        ctx.services.readTracker.recordRead(resolved.displayPath, formatted.sha256);
+        ctx.services.readTracker.recordRead(
+          resolved.displayPath,
+          formatted.sha256,
+          ctx.getClientKey?.(),
+        );
         return ok(formatted.text);
       });
     },
@@ -342,7 +370,11 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
               ifNoneMatch: entry.if_none_match,
               maxBytes: Math.min(24000, Math.max(1024, budget - used)),
             });
-            ctx.services.readTracker.recordRead(resolved.displayPath, formatted.sha256);
+            ctx.services.readTracker.recordRead(
+              resolved.displayPath,
+              formatted.sha256,
+              ctx.getClientKey?.(),
+            );
             results.push({
               path: resolved.displayPath,
               sha256: formatted.sha256,
@@ -1071,6 +1103,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
               ? cfg.get<string>("execution.defaultShell", "cmd")
               : undefined;
           const verifyRes = await executeChecks({
+            clientKey: ctx.getClientKey?.(),
             root: ctx.workspace.primary.root,
             cwd: ctx.workspace.primary.root,
             which: checks ?? ["typecheck", "test"],
@@ -1630,7 +1663,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
     async ({ path: filePath }) => {
       return runTool(ctx, "undo_edit", filePath ?? "(latest)", async () => {
         const target = filePath ? (await security().resolvePath(filePath)).displayPath : undefined;
-        const batch = editHistory.popLatestBatch(target);
+        const batch = editHistory.popLatestBatch(target, ctx.getClientKey?.());
         if (batch.length === 0) {
           return ok(
             target ? `No edit history found for ${target}.` : "No edit history available to undo.",
@@ -1667,7 +1700,7 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
     async ({ path: filePath }) => {
       return runTool(ctx, "redo_edit", filePath ?? "(latest)", async () => {
         const target = filePath ? (await security().resolvePath(filePath)).displayPath : undefined;
-        const batch = editHistory.popLatestRedoBatch(target);
+        const batch = editHistory.popLatestRedoBatch(target, ctx.getClientKey?.());
         if (batch.length === 0) {
           return ok(
             target ? `No undone edit found for ${target}.` : "No undone edit available to redo.",
@@ -2216,271 +2249,6 @@ export function gitForRoot(ctx: ToolHandlersContext, rootName?: string): GitCont
   return gitProviderForRoot(found.path);
 }
 
-function registerGitTools(server: McpServer, ctx: ToolHandlersContext): void {
-  server.registerTool(
-    "git_status",
-    {
-      annotations: getToolAnnotations("git_status"),
-      description: "Read-only git status for a workspace root (defaults to primary).",
-      inputSchema: {
-        root: z
-          .string()
-          .optional()
-          .describe("Optional workspace folder name in multi-root workspaces"),
-      },
-    },
-    async ({ root }) =>
-      runTool(ctx, "git_status", root, async () => ok(await gitForRoot(ctx, root).status())),
-  );
-
-  server.registerTool(
-    "git_branch",
-    {
-      annotations: getToolAnnotations("git_branch"),
-      description: "Read-only current git branch metadata.",
-      inputSchema: {
-        root: z
-          .string()
-          .optional()
-          .describe("Optional workspace folder name in multi-root workspaces"),
-      },
-    },
-    async ({ root }) =>
-      runTool(ctx, "git_branch", root, async () => ok(await gitForRoot(ctx, root).branch())),
-  );
-
-  server.registerTool(
-    "git_diff",
-    {
-      annotations: getToolAnnotations("git_diff"),
-      description: "Read-only bounded git diff. Sensitive paths require read approval.",
-      inputSchema: {
-        path: z.string().optional().describe("Optional workspace-relative path scope"),
-        root: z
-          .string()
-          .optional()
-          .describe("Optional workspace folder name in multi-root workspaces"),
-        max_chars: z
-          .number()
-          .int()
-          .positive()
-          .optional()
-          .describe("Max output chars (default 12000, cap 64000)"),
-        offset: z.number().int().min(0).optional().describe("File/char offset for paging"),
-      },
-    },
-    async ({ path: scope, root, max_chars, offset }) => {
-      return runTool(ctx, "git_diff", scope, async () => {
-        let includeSensitive = false;
-        if (scope && isSensitivePath(normalizeRelativePath(scope))) {
-          const decision = await ctx.permissions.requestReadPermission(
-            normalizeRelativePath(scope),
-            "git_diff",
-          );
-          if (decision === "deny") {
-            throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Diff denied by the user.");
-          }
-          includeSensitive = true;
-        }
-        const text = await gitForRoot(ctx, root).diff(scope, includeSensitive);
-        const limitChars = clampMaxChars(max_chars, DEFAULT_DIFF_MAX_CHARS);
-        const sliced = sliceGitDiffByFiles(text, offset ?? 0, limitChars);
-        if (!sliced.truncated) {
-          return ok(sliced.text);
-        }
-        const budgetInfo = buildBudgetInfo({
-          usedChars: sliced.text.length,
-          limitChars,
-          truncated: true,
-          ...(sliced.nextOffset !== undefined
-            ? {
-                next: {
-                  ...(scope ? { path: scope } : {}),
-                  ...(root ? { root } : {}),
-                  offset: sliced.nextOffset,
-                  max_chars: limitChars,
-                },
-              }
-            : {}),
-        });
-        return ok(`${sliced.text}\n\n${JSON.stringify({ budget: budgetInfo })}`);
-      });
-    },
-  );
-
-  server.registerTool(
-    "git_blame",
-    {
-      annotations: getToolAnnotations("git_blame"),
-      description:
-        "Show line-by-line git blame (commit, author, date) for a workspace file (max 200 lines).",
-      inputSchema: {
-        path: z.string().describe("Workspace-relative file path"),
-        start_line: z
-          .number()
-          .int()
-          .positive()
-          .optional()
-          .describe("1-based start line (default 1)"),
-        end_line: z
-          .number()
-          .int()
-          .positive()
-          .optional()
-          .describe("1-based end line (max start_line + 199)"),
-      },
-    },
-    async ({ path: filePath, start_line, end_line }) => {
-      return runTool(ctx, "git_blame", filePath, async () => {
-        const resolved = await ctx.services.security.validateRead(filePath);
-        const classification = ctx.services.security.classify(resolved.displayPath);
-        if (classification.requiresReadPrompt) {
-          const decision = await ctx.permissions.requestReadPermission(
-            resolved.displayPath,
-            "git_blame",
-          );
-          if (decision === "deny") {
-            throw new WorkspaceMCPError("USER_PERMISSION_DENIED", "Blame denied by the user.");
-          }
-        }
-        const git = gitProviderForRoot(resolved.fs.root);
-        return ok(await git.blame(resolved.relativePath, start_line, end_line));
-      });
-    },
-  );
-}
-
-function registerContextTools(server: McpServer, ctx: ToolHandlersContext): void {
-  server.registerTool(
-    "get_project_context",
-    {
-      annotations: getToolAnnotations("get_project_context"),
-      description: "Get project context.",
-      inputSchema: {
-        query: z.string().optional(),
-        tags: z.array(z.string()).optional(),
-        section: z.enum(["summary", "decisions", "todos", "issues", "files", "history"]).optional(),
-        limit: z.number().int().min(1).max(50).optional(),
-      },
-    },
-    async ({ query, tags, section, limit }) =>
-      runTool(ctx, "get_project_context", undefined, async () => {
-        const result = await ctx.services.context.queryContext({ query, tags, section, limit });
-        return okJson(result);
-      }),
-  );
-
-  server.registerTool(
-    "update_project_context",
-    {
-      annotations: getToolAnnotations("update_project_context"),
-      description: "Update project context.",
-      inputSchema: {
-        expected_revision: z.number().int().optional(),
-        projectSummary: z.string().optional(),
-        currentObjective: z.string().optional(),
-        activeTask: z.string().optional(),
-        taskStatus: z.enum(["pending", "in_progress", "done"]).optional(),
-        importantFiles: z
-          .array(
-            z.object({
-              path: z.string(),
-              purpose: z.string().optional(),
-              importance: z.string().optional(),
-            }),
-          )
-          .optional(),
-        knownIssues: z.array(z.string()).optional(),
-        todos: z.array(z.string()).optional(),
-        todos_add: z.array(z.string()).optional(),
-        todos_done: z.array(z.string()).optional(),
-        architectureNotes: z.string().optional(),
-        conventions: z.string().optional(),
-        handoff: z
-          .object({
-            done: z.array(z.string()),
-            next_step: z.string(),
-            open_questions: z.array(z.string()).optional(),
-            checkpoint_id: z.string().optional(),
-            verified: z.boolean(),
-          })
-          .optional(),
-      },
-    },
-    async ({ expected_revision, todos_add, todos_done, handoff, ...patch }) =>
-      runTool(ctx, "update_project_context", undefined, async () => {
-        const clientLabel = ctx.getClientLabel();
-        const updated = await ctx.services.context.updateContext(
-          {
-            ...patch,
-            todosAdd: todos_add,
-            todosDone: todos_done,
-            expectedRevision: expected_revision,
-            ...(handoff
-              ? {
-                  handoff: {
-                    done: handoff.done,
-                    next_step: handoff.next_step,
-                    open_questions: handoff.open_questions ?? [],
-                    checkpoint_id: handoff.checkpoint_id,
-                    verified: handoff.verified,
-                    updatedAt: new Date().toISOString(),
-                    updatedBy: clientLabel,
-                  },
-                }
-              : {}),
-          },
-          clientLabel,
-        );
-        let warning: string | undefined;
-        if (patch.taskStatus === "done") {
-          const check = updated.lastCheck;
-          const latestEditTs = updated.recentFiles?.[0]?.timestamp;
-          if (!check) {
-            warning = "Task marked done, but no run_checks/run_tests result has been recorded.";
-          } else if (!check.success) {
-            warning = "Task marked done, but the last recorded check failed.";
-          } else if (latestEditTs && Date.parse(check.timestamp) < Date.parse(latestEditTs)) {
-            warning = "Task marked done, but files were edited after the last recorded check.";
-          }
-        }
-        return okJson({
-          ...updated,
-          workspaceRoots: updated.workspaceRoots.map((r) => r.split(/[\\/]/).pop() || r),
-          history: updated.history.slice(-20),
-          ...(warning ? { warning } : {}),
-        });
-      }),
-  );
-
-  server.registerTool(
-    "add_project_decision",
-    {
-      annotations: getToolAnnotations("add_project_decision"),
-      description: "Record project decision.",
-      inputSchema: {
-        title: z.string().min(1),
-        reason: z.string().optional(),
-        tags: z.array(z.string()).optional(),
-        status: z.enum(["proposed", "accepted", "superseded"]).optional(),
-        supersedes: z.string().optional(),
-      },
-    },
-    async ({ title, reason, tags, status, supersedes }) =>
-      runTool(ctx, "add_project_decision", title, async () => {
-        const updated = await ctx.services.context.addDecision(
-          { title, reason, tags, status, supersedes },
-          ctx.getClientLabel(),
-        );
-        return okJson({
-          ...updated,
-          workspaceRoots: updated.workspaceRoots.map((r) => r.split(/[\\/]/).pop() || r),
-          history: updated.history.slice(-20),
-        });
-      }),
-  );
-}
-
 export interface ToolProgressExtra {
   _meta?: { progressToken?: string | number };
   signal?: AbortSignal;
@@ -2532,7 +2300,7 @@ function recordFileChange(
     });
   }
   if (input.expectedHashAfter) {
-    ctx.services.readTracker.recordRead(input.path, input.expectedHashAfter);
+    ctx.services.readTracker.recordRead(input.path, input.expectedHashAfter, ctx.getClientKey?.());
   }
   ctx.services.context.recordFileTouch(input.path, input.tool, client);
 }
@@ -2550,7 +2318,7 @@ function assertFileReadIfRequired(
     return;
   }
   const currentHash = contentSha256(currentContent);
-  const status = ctx.services.readTracker.check(displayPath, currentHash);
+  const status = ctx.services.readTracker.check(displayPath, currentHash, ctx.getClientKey?.());
   if (status !== "ok") {
     throw buildReadRequiredError(displayPath, status, currentContent, currentHash);
   }
@@ -2679,7 +2447,7 @@ export async function runTool(
       const result = await withDeadline(
         operation,
         deadlineMs,
-        () => runWithApprovalHeartbeat(heartbeat, fn),
+        () => runWithEditOwner(ctx.getClientKey?.(), () => runWithApprovalHeartbeat(heartbeat, fn)),
         { signal: extra?.signal },
       );
       const durationMs = Date.now() - started;
@@ -2792,7 +2560,7 @@ export async function runTool(
   });
 }
 
-function ok(text: string) {
+export function ok(text: string) {
   return { content: [{ type: "text" as const, text }] };
 }
 

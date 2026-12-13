@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import type { AppServices } from "../../core/appServices.js";
 import type { Logger } from "../../logger.js";
+import type { McpToolBridge } from "../toolBridge.js";
 import type { AgentProviderId } from "../createProvider.js";
 import { ChatViewStateController } from "./chatViewController.js";
 
@@ -26,6 +27,9 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
       } else if (msg.type === "stop") {
         this.controller.cancelRun();
         this.postState();
+      } else if (msg.type === "newChat") {
+        this.controller.reset();
+        this.postState();
       } else if (msg.type === "restoreCheckpoint") {
         void this.handleRestoreCheckpoint();
       } else if (msg.type === "setKey") {
@@ -41,7 +45,8 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
 
   private async handleRestoreCheckpoint(): Promise<void> {
     const id = this.controller.state.checkpointId;
-    if (!id || !this.services.workspace) {
+    // A run overwrites history when it ends, which would drop the "restored" note.
+    if (!id || !this.services.workspace || this.controller.state.running) {
       return;
     }
     const confirm = await vscode.window.showWarningMessage(
@@ -49,89 +54,99 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
       { modal: true },
       "Restore",
     );
-    if (confirm !== "Restore") {
+    if (confirm !== "Restore" || this.controller.state.running) {
       return;
     }
     const { restoreCheckpoint } = await import("../../git/checkpoint.js");
     await restoreCheckpoint(this.services.workspace.primary.root, id);
+    const last = this.controller.history.at(-1);
+    if (last) {
+      last.content += `\n[The user then restored the workspace to checkpoint ${id}. Re-read files before editing.]`;
+    }
     vscode.window.showInformationMessage(`Restored checkpoint ${id}.`);
   }
 
   private async handleUserPrompt(task: string): Promise<void> {
+    if (this.controller.state.running) {
+      return;
+    }
     if (!this.services.workspace) {
       this.controller.failRun("Open a workspace folder first.");
       this.postState();
       return;
     }
 
-    const cfg = vscode.workspace.getConfiguration("workspacemcp");
-    const providerId = cfg.get<AgentProviderId>("agent.provider", "gemini");
-    const model = cfg.get<string>("agent.model", "");
-    const baseUrl = cfg.get<string>("agent.baseUrl", "");
-    const maxIterations = cfg.get<number>("agent.maxIterations", 40);
-    const contextWindowTokens = cfg.get<number>("agent.contextWindow", 128_000);
-    const toolProfile = cfg.get<"lite" | "core" | "full">("toolProfile", "core");
-
-    const [
-      { AGENT_SECRET_KEYS, createAgentProvider },
-      { createCheckpoint },
-      { PermissionManager },
-      { McpToolBridge },
-      { buildAgentSystemPrompt, loadProjectInstructions },
-      { runAgent },
-    ] = await Promise.all([
-      import("../createProvider.js"),
-      import("../../git/checkpoint.js"),
-      import("../../security/permissionManager.js"),
-      import("../toolBridge.js"),
-      import("../systemPrompt.js"),
-      import("../agentLoop.js"),
-    ]);
-
-    const apiKey = (await this.context.secrets.get(AGENT_SECRET_KEYS[providerId])) ?? "";
-    if (!apiKey && providerId !== "openai-compatible") {
-      this.controller.failRun(
-        `No API key set for ${providerId}. Run "WorkspaceMCP: Set Agent API Key".`,
-      );
-      this.postState();
-      return;
-    }
-
-    let checkpointId: string | undefined;
-    try {
-      const ckpt = await createCheckpoint(this.services.workspace.primary.root, "agent-run");
-      checkpointId = ckpt.id;
-    } catch {
-      // non-git workspace or no commits yet
-    }
-
-    const signal = this.controller.startRun(task, checkpointId);
+    // Marked running before any await, so a second send cannot start another run.
+    const signal = this.controller.startRun(task);
     this.postState();
 
-    const permissions = new PermissionManager(
-      this.log,
-      () => "WorkspaceMCP Agent",
-      this.services.toolPermissions,
-      this.services.sessionApprovals,
-    );
-    const bridge = new McpToolBridge(
-      {
-        services: this.services,
-        workspace: this.services.workspace,
-        log: this.log,
-        permissions,
-      },
-      toolProfile,
-    );
-
+    let bridge: McpToolBridge | undefined;
     try {
+      const cfg = vscode.workspace.getConfiguration("workspacemcp");
+      const providerId = cfg.get<AgentProviderId>("agent.provider", "gemini");
+      const model = cfg.get<string>("agent.model", "");
+      const baseUrl = cfg.get<string>("agent.baseUrl", "");
+      const maxIterations = cfg.get<number>("agent.maxIterations", 40);
+      const contextWindowTokens = cfg.get<number>("agent.contextWindow", 128_000);
+      const toolProfile = cfg.get<"lite" | "core" | "full">("toolProfile", "core");
+
+      const [
+        { AGENT_SECRET_KEYS, createAgentProvider },
+        { createCheckpoint },
+        { PermissionManager },
+        { McpToolBridge },
+        { buildAgentSystemPrompt, loadProjectInstructions },
+        { runAgent },
+      ] = await Promise.all([
+        import("../createProvider.js"),
+        import("../../git/checkpoint.js"),
+        import("../../security/permissionManager.js"),
+        import("../toolBridge.js"),
+        import("../systemPrompt.js"),
+        import("../agentLoop.js"),
+      ]);
+
+      const apiKey = (await this.context.secrets.get(AGENT_SECRET_KEYS[providerId])) ?? "";
+      if (!apiKey && providerId !== "openai-compatible") {
+        this.controller.failRun(
+          `No API key set for ${providerId}. Run "WorkspaceMCP: Set Agent API Key".`,
+        );
+        this.postState();
+        return;
+      }
+
+      try {
+        const ckpt = await createCheckpoint(this.services.workspace.primary.root, "agent-run");
+        this.controller.state.checkpointId = ckpt.id;
+        this.postState();
+      } catch {
+        // non-git workspace or no commits yet
+      }
+
+      const permissions = new PermissionManager(
+        this.log,
+        () => "WorkspaceMCP Agent",
+        this.services.toolPermissions,
+        this.services.sessionApprovals,
+      );
+      bridge = new McpToolBridge(
+        {
+          services: this.services,
+          workspace: this.services.workspace,
+          log: this.log,
+          permissions,
+        },
+        toolProfile,
+      );
+
       const [instructions, gitBranch, gitStatus] = await Promise.all([
-        loadProjectInstructions(this.services.workspace.primary.root),
+        loadProjectInstructions(this.services.security),
         this.services.git?.branch().catch(() => undefined),
         this.services.git?.status().catch(() => undefined),
       ]);
       const systemPrompt = buildAgentSystemPrompt({
-        projectInstructions: instructions,
+        projectInstructions:
+          instructions && instructions.text + (instructions.truncated ? "\n...(truncated)" : ""),
         gitBranch,
         gitStatus,
       });
@@ -149,6 +164,7 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
         task,
         systemPrompt,
         signal,
+        history: this.controller.history,
         limits: { maxIterations, contextWindowTokens },
         onEvent: (ev) => {
           this.controller.applyEvent(ev);
@@ -156,10 +172,13 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
         },
       });
     } catch (err) {
-      this.controller.failRun(err instanceof Error ? err.message : String(err));
-      this.postState();
+      if (!signal.aborted) {
+        this.controller.failRun(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      await bridge.close();
+      await bridge?.close();
+      this.controller.endRun();
+      this.postState();
     }
   }
 
@@ -182,6 +201,7 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
     .composer { display: flex; gap: 6px; padding-top: 6px; border-top: 1px solid var(--vscode-panel-border); }
     textarea { flex: 1; resize: none; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); padding: 6px; font-family: inherit; }
     button { background: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; padding: 6px 10px; cursor: pointer; border-radius: 3px; }
+    button:disabled { opacity: 0.5; cursor: default; }
     button.secondary { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
   </style>
 </head>
@@ -190,6 +210,7 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
     <span id="tokens">Tokens: 0 in / 0 out</span>
     <div style="display:flex;gap:4px;">
       <button id="ckptBtn" class="secondary" style="display:none;">Restore Checkpoint</button>
+      <button id="newBtn" class="secondary">New chat</button>
       <button id="keyBtn" class="secondary">API Key</button>
       <button id="stopBtn" class="secondary" style="display:none;">Stop</button>
     </div>
@@ -198,7 +219,7 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
   <div id="errorBox" class="err" style="display:none;"></div>
   <div id="messages" class="messages"></div>
   <div class="composer">
-    <textarea id="input" rows="2" placeholder="Ask WorkspaceMCP Agent..."></textarea>
+    <textarea id="input" rows="2" aria-label="Message to the agent" placeholder="Ask WorkspaceMCP Agent..."></textarea>
     <button id="sendBtn">Send</button>
   </div>
   <script nonce="${nonce}">
@@ -211,12 +232,18 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
     const ckptBtn = document.getElementById('ckptBtn');
     const inputEl = document.getElementById('input');
 
-    document.getElementById('sendBtn').addEventListener('click', () => {
+    const sendBtn = document.getElementById('sendBtn');
+    const newBtn = document.getElementById('newBtn');
+    let running = false;
+
+    sendBtn.addEventListener('click', () => {
       const text = inputEl.value.trim();
-      if (!text) return;
+      if (!text || running) return;
       inputEl.value = '';
+      sendBtn.disabled = true;
       vscode.postMessage({ type: 'send', text });
     });
+    newBtn.addEventListener('click', () => vscode.postMessage({ type: 'newChat' }));
     stopBtn.addEventListener('click', () => vscode.postMessage({ type: 'stop' }));
     ckptBtn.addEventListener('click', () => vscode.postMessage({ type: 'restoreCheckpoint' }));
     document.getElementById('keyBtn').addEventListener('click', () => vscode.postMessage({ type: 'setKey' }));
@@ -224,9 +251,13 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
     window.addEventListener('message', (event) => {
       if (event.data?.type !== 'state') return;
       const s = event.data.state;
+      running = s.running;
+      sendBtn.disabled = running;
+      newBtn.disabled = running;
       tokensEl.textContent = 'Tokens: ' + s.totalUsage.inputTokens + ' in / ' + s.totalUsage.outputTokens + ' out';
       stopBtn.style.display = s.running ? 'inline-block' : 'none';
       ckptBtn.style.display = s.checkpointId ? 'inline-block' : 'none';
+      ckptBtn.disabled = running;
       rateEl.style.display = s.rateLimitMessage ? 'block' : 'none';
       rateEl.textContent = s.rateLimitMessage || '';
       errEl.style.display = s.error ? 'block' : 'none';
@@ -236,7 +267,8 @@ export class AgentChatWebviewProvider implements vscode.WebviewViewProvider {
       for (const t of s.turns) {
         const div = document.createElement('div');
         div.className = 'turn ' + t.role;
-        div.textContent = t.text || (t.role === 'assistant' ? '...' : '');
+        const pending = s.running && t.role === 'assistant' && t === s.turns[s.turns.length - 1];
+        div.textContent = t.text || (pending ? '...' : '');
         for (const tc of t.toolCalls) {
           const det = document.createElement('details');
           det.className = 'tool';

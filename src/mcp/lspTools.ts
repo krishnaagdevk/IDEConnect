@@ -1,5 +1,5 @@
+import { relativeInsideRoot } from "../workspace/pathInside.js";
 import { randomUUID } from "node:crypto";
-import * as path from "node:path";
 import * as vscode from "vscode";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -19,8 +19,8 @@ import { extractFallbackSymbols } from "../workspace/symbolFallback.js";
 
 function toWorkspaceRelative(ctx: ToolHandlersContext, fsPath: string): string | undefined {
   for (const root of ctx.workspace.roots) {
-    const rel = path.relative(root.path, fsPath);
-    if (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel)) {
+    const rel = relativeInsideRoot(root.path, fsPath);
+    if (rel !== undefined) {
       const normalized = rel.replace(/\\/g, "/");
       return ctx.workspace.roots.length > 1 ? `${root.name}/${normalized}` : normalized;
     }
@@ -451,7 +451,7 @@ export function registerLspTools(server: McpServer, ctx: ToolHandlersContext): v
           tool: "replace_symbol",
           timestamp: Date.now(),
         });
-        ctx.services.readTracker.recordRead(resolved.displayPath, afterHash);
+        ctx.services.readTracker.recordRead(resolved.displayPath, afterHash, ctx.getClientKey?.());
         ctx.services.fileHistory?.recordChange({
           path: resolved.displayPath,
           before: snapshot,
