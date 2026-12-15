@@ -1,4 +1,4 @@
-import type { LlmMessage } from "./types.js";
+import type { LlmMessage, LlmProvider, LlmUsage } from "./types.js";
 
 export function estimateMessagesTokens(messages: LlmMessage[]): number {
   let chars = 0;
@@ -86,13 +86,83 @@ export function closeHistory(messages: LlmMessage[]): LlmMessage[] {
   return closed;
 }
 
+/** Splits earlier turns into dropped and kept portions so kept fits under a quarter of the window. */
+export function splitTrimmedHistory(
+  history: LlmMessage[],
+  contextWindowTokens: number,
+): { kept: LlmMessage[]; dropped: LlmMessage[] } {
+  const compacted = compactMessages(history, contextWindowTokens * 0.35);
+  let start = 0;
+  while (
+    start < compacted.length &&
+    estimateMessagesTokens(compacted.slice(start)) > contextWindowTokens * 0.25
+  ) {
+    const next = compacted.findIndex((m, i) => i > start && m.role === "user");
+    start = next < 0 ? compacted.length : next;
+  }
+  return {
+    dropped: compacted.slice(0, start),
+    kept: compacted.slice(start),
+  };
+}
+
 /** Shrinks earlier turns to at most a quarter of the context window before a new run. */
 export function trimHistory(history: LlmMessage[], contextWindowTokens: number): LlmMessage[] {
-  let trimmed = compactMessages(history, contextWindowTokens * 0.35);
-  // ponytail: drops old turns; summarise them if users miss them
-  while (estimateMessagesTokens(trimmed) > contextWindowTokens * 0.25) {
-    const next = trimmed.findIndex((m, i) => i > 0 && m.role === "user");
-    trimmed = next < 0 ? [] : trimmed.slice(next);
+  return splitTrimmedHistory(history, contextWindowTokens).kept;
+}
+
+function formatTurnsForSummary(turns: LlmMessage[]): string {
+  const lines: string[] = [];
+  for (const m of turns) {
+    if (m.role === "tool") {
+      const firstLine = (m.content ?? "").split(/\r?\n/)[0]?.slice(0, 160) ?? "";
+      lines.push(`[tool ${m.toolName ?? "unknown"}]: ${firstLine}`);
+    } else if (m.role === "assistant") {
+      const calls = m.toolCalls?.length
+        ? ` [tools: ${m.toolCalls.map((c) => c.name).join(", ")}]`
+        : "";
+      lines.push(`assistant${calls}: ${m.content.slice(0, 800)}`);
+    } else if (m.role === "user") {
+      lines.push(`user: ${m.content.slice(0, 800)}`);
+    }
   }
-  return trimmed;
+  return lines.join("\n");
+}
+
+/**
+ * Summarises dropped conversation turns into a concise recap (<=250 words).
+ * Returns undefined on any error or timeout so the caller can fall back to dropping.
+ */
+export async function summariseTurns(
+  provider: LlmProvider,
+  turns: LlmMessage[],
+  signal: AbortSignal,
+  onUsage?: (usage: LlmUsage) => void,
+): Promise<string | undefined> {
+  if (turns.length === 0 || signal.aborted) {
+    return undefined;
+  }
+  const timeoutSignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+  const prompt: LlmMessage[] = [
+    {
+      role: "system",
+      content:
+        "Summarise the conversation excerpt in at most 250 words. Include: the goal, key decisions, files changed, and what is still open.",
+    },
+    { role: "user", content: formatTurnsForSummary(turns) },
+  ];
+  try {
+    let text = "";
+    for await (const chunk of provider.streamChat(prompt, [], { signal: timeoutSignal })) {
+      if (chunk.type === "text") {
+        text += chunk.delta;
+      } else if (chunk.type === "usage") {
+        onUsage?.(chunk.usage);
+      }
+    }
+    const trimmed = text.trim();
+    return trimmed || undefined;
+  } catch {
+    return undefined;
+  }
 }

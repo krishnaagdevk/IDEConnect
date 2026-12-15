@@ -338,4 +338,37 @@ Status bar shows **IDEConnect: Local** (localhost) or **Connected** (public tunn
 | `restore_checkpoint` | Git | lite, core, full |
 <!-- END GENERATED TOOLS -->
 
+## CLI Agent (`ideconnect-agent`)
+
+Run the built-in coding agent outside VS Code from a terminal or CI:
+
+```bash
+npm run compile
+node dist/cli.js --provider openai-compatible --base-url http://localhost:11434/v1 "fix the failing test"
+```
+
+Or via npm / linked binary:
+
+```bash
+npm run agent -- --provider gemini "explain src/index.ts"
+```
+
+### Flags
+
+- `--provider <id>`: `gemini` (default), `claude`, `openai-compatible`, `kimi`
+- `--model <name>`: optional model override
+- `--base-url <url>`: custom endpoint URL (e.g. Ollama)
+- `--cwd <dir>`: workspace directory (defaults to current working directory)
+- `--plan`: read-only plan mode; prints the plan and exits
+- `--yes` / `-y`: auto-approve prompts (prints a warning that the agent can run commands)
+- `--max-iterations <n>`: max tool-calling iterations (default `40`)
+- `--json`: emit one JSON event per line
+
+### Safety Model & Diagnostics Limit
+
+- **API keys**: read only from environment variables (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `MOONSHOT_API_KEY`), never from CLI arguments, and never written to disk. Local `openai-compatible` endpoints with `--base-url` do not require a key.
+- **Approvals**: interactive terminals prompt `[y/N]` for sensitive reads, writes, or commands. Non-interactive terminals without `--yes` deny all approval prompts.
+- **Exit codes**: `0` on `stop`, `1` on `unverified`, `stuck`, `repair_limit`, `max_iterations`, `token_budget`, errors, or aborts, and `130` on `SIGINT` (Ctrl+C).
+- **Diagnostics limit**: when running outside VS Code via `vscodeShim`, `get_diagnostics` has no VS Code language server diagnostics; use `run_checks` or `run_tests` to verify TypeScript, lint, and tests.
+
 For documentation and connector setup, see [docs/clients/compat.md](docs/clients/compat.md) and [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).

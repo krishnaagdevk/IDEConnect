@@ -1,0 +1,1 @@
+Add and export `slugify(title)` in src/text.js: lowercase, trim, replace each run of characters other than a-z and 0-9 with a single "-", and strip "-" from both ends. Add a test for it in test/text.test.js using node:test.

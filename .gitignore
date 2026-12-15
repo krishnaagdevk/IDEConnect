@@ -9,4 +9,4 @@ test-project/.env
 .vscode/.env.example
 drf-project
 .vscode-test/
-test-project
+test-projectevals/results/

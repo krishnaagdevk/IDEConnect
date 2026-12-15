@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { AgentEvent } from "../agentLoop.js";
+import { buildSnapshot, type ConversationSnapshot } from "../conversationStore.js";
 import type { LlmMessage, LlmUsage } from "../types.js";
 
 export interface ChatTurnView {
@@ -10,6 +11,7 @@ export interface ChatTurnView {
     id: string;
     name: string;
     argsSummary: string;
+    filePath?: string;
     resultSummary?: string;
     isError?: boolean;
     durationMs?: number;
@@ -23,6 +25,8 @@ export interface ChatViewState {
   rateLimitMessage?: string;
   checkpointId?: string;
   error?: string;
+  planMode: boolean;
+  awaitingPlanApproval: boolean;
 }
 
 const EARLY_END_MESSAGES: Partial<Record<string, string>> = {
@@ -30,6 +34,8 @@ const EARLY_END_MESSAGES: Partial<Record<string, string>> = {
   max_iterations: 'Stopped: step limit for one message reached. Send "continue" to go on.',
   stuck: "Stopped: the agent kept repeating the same step. Tell it what to try instead.",
   repair_limit: "Stopped: too many invalid tool calls in a row. Try rephrasing the request.",
+  unverified:
+    "Stopped: the checks still fail after the agent's last edit. Review the changes before relying on them.",
 };
 
 /**
@@ -40,12 +46,15 @@ export class ChatViewStateController {
     running: false,
     turns: [],
     totalUsage: { inputTokens: 0, outputTokens: 0 },
+    planMode: false,
+    awaitingPlanApproval: false,
   };
   /** Earlier turns sent to the model; runAgent updates it in place. */
   readonly history: LlmMessage[] = [];
   private usageBase: LlmUsage = { inputTokens: 0, outputTokens: 0 };
   private abortController: AbortController | undefined;
   private activeAssistantTurn: ChatTurnView | undefined;
+  private activeRunPlanMode = false;
 
   startRun(userTask: string, checkpointId?: string): AbortSignal {
     this.usageBase = { ...this.state.totalUsage };
@@ -54,6 +63,8 @@ export class ChatViewStateController {
     this.state.error = undefined;
     this.state.rateLimitMessage = undefined;
     this.state.checkpointId = checkpointId;
+    this.state.awaitingPlanApproval = false;
+    this.activeRunPlanMode = this.state.planMode;
 
     this.state.turns.push({
       id: randomUUID(),
@@ -79,10 +90,12 @@ export class ChatViewStateController {
       this.state.rateLimitMessage = undefined;
       this.activeAssistantTurn.text += ev.delta;
     } else if (ev.type === "tool_start") {
+      const rawPath = ev.call.arguments.path ?? ev.call.arguments.file;
       this.activeAssistantTurn.toolCalls.push({
         id: ev.call.id,
         name: ev.call.name,
         argsSummary: JSON.stringify(ev.call.arguments).slice(0, 140),
+        filePath: typeof rawPath === "string" ? rawPath : undefined,
       });
     } else if (ev.type === "tool_end") {
       const tc = this.activeAssistantTurn.toolCalls.find((c) => c.id === ev.call.id);
@@ -101,6 +114,9 @@ export class ChatViewStateController {
     } else if (ev.type === "done") {
       this.state.rateLimitMessage = undefined;
       this.state.error = EARLY_END_MESSAGES[ev.reason];
+      if (ev.reason === "stop" && this.activeRunPlanMode) {
+        this.state.awaitingPlanApproval = true;
+      }
     }
   }
 
@@ -120,6 +136,49 @@ export class ChatViewStateController {
     this.state.rateLimitMessage = undefined;
   }
 
+  setPlanMode(enabled: boolean): void {
+    if (this.state.running) {
+      return;
+    }
+    this.state.planMode = enabled;
+  }
+
+  approvePlan(): void {
+    if (this.state.running) {
+      return;
+    }
+    this.state.planMode = false;
+    this.state.awaitingPlanApproval = false;
+  }
+
+  snapshot(): ConversationSnapshot {
+    return buildSnapshot({
+      turns: this.state.turns,
+      history: this.history,
+      totalUsage: this.state.totalUsage,
+      checkpointId: this.state.checkpointId,
+      planMode: this.state.planMode,
+    });
+  }
+
+  /** Loads a saved conversation. Does nothing while a run is active. */
+  restore(snap: ConversationSnapshot): void {
+    if (this.state.running) {
+      return;
+    }
+    this.state.turns = snap.turns;
+    this.state.totalUsage = { ...snap.totalUsage };
+    this.usageBase = { ...snap.totalUsage };
+    this.state.checkpointId = snap.checkpointId;
+    if (snap.planMode !== undefined) {
+      this.state.planMode = snap.planMode;
+    }
+    this.state.awaitingPlanApproval = false;
+    this.state.error = undefined;
+    this.activeAssistantTurn = undefined;
+    this.history.splice(0, this.history.length, ...snap.history);
+  }
+
   reset(): void {
     if (this.state.running) {
       return;
@@ -129,6 +188,7 @@ export class ChatViewStateController {
     this.usageBase = { inputTokens: 0, outputTokens: 0 };
     this.state.error = undefined;
     this.state.checkpointId = undefined;
+    this.state.awaitingPlanApproval = false;
     this.activeAssistantTurn = undefined;
     this.history.length = 0;
   }

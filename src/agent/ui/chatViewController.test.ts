@@ -64,4 +64,38 @@ describe("ChatViewStateController", () => {
     ctrl.applyEvent({ type: "usage", totalUsage: { inputTokens: 3, outputTokens: 1 } });
     assert.deepEqual(ctrl.state.totalUsage, { inputTokens: 3, outputTokens: 1 });
   });
+
+  it("shows a plain message when stopped unverified", () => {
+    const ctrl = new ChatViewStateController();
+    ctrl.startRun("Fix");
+    ctrl.applyEvent({ type: "done", finalText: "done", iterations: 4, reason: "unverified" });
+    assert.match(ctrl.state.error ?? "", /checks still fail/i);
+  });
+
+  it("sets awaitingPlanApproval on plan-mode stop and approvePlan switches to act with history intact", () => {
+    const ctrl = new ChatViewStateController();
+    ctrl.setPlanMode(true);
+    ctrl.startRun("Plan it");
+    ctrl.history.push(
+      { role: "user", content: "Plan it" },
+      { role: "assistant", content: "1. Do X" },
+    );
+    ctrl.applyEvent({ type: "done", finalText: "1. Do X", iterations: 1, reason: "stop" });
+    ctrl.endRun();
+    assert.equal(ctrl.state.awaitingPlanApproval, true);
+    assert.equal(ctrl.state.planMode, true);
+
+    ctrl.approvePlan();
+    assert.equal(ctrl.state.planMode, false);
+    assert.equal(ctrl.state.awaitingPlanApproval, false);
+    assert.equal(ctrl.history.length, 2);
+
+    const snap = ctrl.snapshot();
+    ctrl.setPlanMode(true);
+    const snap2 = ctrl.snapshot();
+    const ctrl2 = new ChatViewStateController();
+    ctrl2.restore(snap2);
+    assert.equal(ctrl2.state.planMode, true);
+    assert.equal(snap.planMode, false);
+  });
 });

@@ -7,6 +7,7 @@ export interface SystemPromptInput {
   projectInstructions?: string;
   projectContextSummary?: string;
   todosSummary?: string;
+  mode?: "plan" | "act";
 }
 
 const INSTRUCTION_CANDIDATES = ["AGENTS.md", "CLAUDE.md", ".ideconnect/instructions.md"];
@@ -69,6 +70,11 @@ export function buildAgentSystemPrompt(input: SystemPromptInput): string {
   }
   if (input.todosSummary) {
     sections.push(`## Active Todos\n${input.todosSummary}`);
+  }
+  if (input.mode === "plan") {
+    sections.push(
+      "## Plan Mode\nInvestigate the codebase using the available read-only tools, then give a short numbered plan listing the files to change and how to verify the result. Do not edit any files. Do not ask permission to start.",
+    );
   }
 
   return sections.join("\n\n");

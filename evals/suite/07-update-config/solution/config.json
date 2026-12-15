@@ -1,0 +1,6 @@
+{
+  "name": "worker",
+  "retries": 3,
+  "verbose": false,
+  "timeoutMs": 5000
+}

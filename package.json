@@ -42,6 +42,9 @@
     "onStartupFinished"
   ],
   "main": "./dist/extension.js",
+  "bin": {
+    "ideconnect-agent": "./dist/cli.js"
+  },
   "vscode:uninstall": "node ./dist/uninstall.js",
   "contributes": {
     "viewsContainers": {
@@ -825,6 +828,8 @@
     "test:ci:tunnel:ngrok": "tsx scripts/ci/test-tunnel-ngrok.mjs",
     "test:ci:tunnel:cloudflare": "tsx scripts/ci/test-tunnel-cloudflare.mjs",
     "test": "tsx --import ./src/testing/registerVscodeStub.mjs --test \"src/**/*.test.ts\"",
+    "eval": "tsx --import ./src/testing/registerVscodeStub.mjs src/testing/evalRunner.ts",
+    "agent": "node dist/cli.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "format": "prettier --write \"src/**/*.ts\"",

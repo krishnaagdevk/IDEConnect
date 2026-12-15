@@ -1,0 +1,5 @@
+{
+  "name": "worker",
+  "retries": 1,
+  "verbose": false
+}

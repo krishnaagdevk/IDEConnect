@@ -1,7 +1,13 @@
-import { closeHistory, compactMessages, trimHistory } from "./compaction.js";
+import {
+  closeHistory,
+  compactMessages,
+  splitTrimmedHistory,
+  summariseTurns,
+} from "./compaction.js";
 import { withProviderRetry } from "./retry.js";
 import type { AgentToolExecutor } from "./toolBridge.js";
 import type { LlmMessage, LlmProvider, LlmToolCall, LlmToolSpec, LlmUsage } from "./types.js";
+import { verifyOutcome } from "./verification.js";
 
 export type AgentEvent =
   | { type: "text"; delta: string }
@@ -13,7 +19,14 @@ export type AgentEvent =
       type: "done";
       finalText: string;
       iterations: number;
-      reason: "stop" | "max_iterations" | "token_budget" | "stuck" | "repair_limit" | "aborted";
+      reason:
+        | "stop"
+        | "max_iterations"
+        | "token_budget"
+        | "stuck"
+        | "repair_limit"
+        | "unverified"
+        | "aborted";
     };
 
 export interface AgentRunLimits {
@@ -27,12 +40,39 @@ export interface RunAgentOptions {
   tools: AgentToolExecutor;
   task: string;
   systemPrompt?: string;
+  mode?: "plan" | "act";
   signal: AbortSignal;
   onEvent?: (event: AgentEvent) => void;
   limits?: AgentRunLimits;
   /** Earlier turns, no system message. Updated in place when the run ends, including on error. */
   history?: LlmMessage[];
 }
+
+export const PLAN_ALLOWED_TOOLS = new Set([
+  "start_session",
+  "read_file",
+  "read_files",
+  "search_file",
+  "glob_files",
+  "list_directory",
+  "get_repo_map",
+  "git_status",
+  "git_diff",
+  "git_log",
+  "git_show",
+  "git_blame",
+  "git_branch",
+  "get_diagnostics",
+  "lsp_document_symbols",
+  "lsp_go_to_definition",
+  "lsp_find_references",
+  "lsp_hover",
+  "lsp_workspace_symbols",
+  "get_project_context",
+  "get_workspace_info",
+  "get_environment",
+  "agent_todos",
+]);
 
 const MUTATING_TOOLS = new Set([
   "write_file",
@@ -83,34 +123,57 @@ export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult
   if (options.systemPrompt) {
     messages.push({ role: "system", content: options.systemPrompt });
   }
-  messages.push(...trimHistory(options.history ?? [], contextWindow));
+  const { dropped, kept } = splitTrimmedHistory(options.history ?? [], contextWindow);
+  const summaryUsage: LlmUsage = { inputTokens: 0, outputTokens: 0 };
+  if (dropped.length > 0) {
+    const summary = await summariseTurns(options.provider, dropped, options.signal, (u) => {
+      summaryUsage.inputTokens += u.inputTokens;
+      summaryUsage.outputTokens += u.outputTokens;
+    });
+    if (summary) {
+      messages.push({
+        role: "user",
+        content: `Summary of the earlier part of this conversation:\n${summary}`,
+      });
+    }
+  }
+  messages.push(...kept);
   messages.push({ role: "user", content: options.task });
   try {
-    return await runLoop(options, messages);
+    return await runLoop(options, messages, summaryUsage);
   } finally {
     options.history?.splice(0, options.history.length, ...closeHistory(messages));
   }
 }
 
-async function runLoop(options: RunAgentOptions, messages: LlmMessage[]): Promise<AgentRunResult> {
+async function runLoop(
+  options: RunAgentOptions,
+  messages: LlmMessage[],
+  initialUsage: LlmUsage = { inputTokens: 0, outputTokens: 0 },
+): Promise<AgentRunResult> {
   const maxIterations = options.limits?.maxIterations ?? 40;
   const tokenBudget = options.limits?.tokenBudget ?? 500_000;
   const contextWindow = options.limits?.contextWindowTokens ?? 128_000;
 
   const baseTools = await options.tools.listTools();
   const allTools: LlmToolSpec[] = [...baseTools, AGENT_TODOS_SPEC];
+  const isPlan = options.mode === "plan";
+  const visibleTools = isPlan ? allTools.filter((t) => PLAN_ALLOWED_TOOLS.has(t.name)) : allTools;
   const toolMap = new Map(allTools.map((t) => [t.name, t]));
-  const validToolNames = [...toolMap.keys()];
+  const validToolNames = [...(isPlan ? visibleTools.map((t) => t.name) : toolMap.keys())];
 
   const todos: string[] = [];
 
-  const totalUsage: LlmUsage = { inputTokens: 0, outputTokens: 0 };
+  const totalUsage: LlmUsage = { ...initialUsage };
+  if (totalUsage.inputTokens > 0 || totalUsage.outputTokens > 0) {
+    options.onEvent?.({ type: "usage", totalUsage: { ...totalUsage } });
+  }
   let consecutiveRepairs = 0;
   let lastCallSig = "";
   let repeatCount = 0;
   let stuckWarned = false;
-  let didMutateWithoutVerify = false;
-  let verifyReminderSent = false;
+  let verifyState: "verified" | "needs_verify" | "failed_verify" = "verified";
+  let verifyNudges = 0;
   let finalText = "";
 
   for (let iteration = 1; iteration <= maxIterations; iteration++) {
@@ -131,7 +194,7 @@ async function runLoop(options: RunAgentOptions, messages: LlmMessage[]): Promis
       async () => {
         turnText = "";
         turnCalls.length = 0;
-        for await (const chunk of options.provider.streamChat(messages, allTools, {
+        for await (const chunk of options.provider.streamChat(messages, visibleTools, {
           signal: options.signal,
         })) {
           if (chunk.type === "text") {
@@ -166,13 +229,24 @@ async function runLoop(options: RunAgentOptions, messages: LlmMessage[]): Promis
     }
 
     if (turnCalls.length === 0) {
-      if (didMutateWithoutVerify && !verifyReminderSent) {
-        verifyReminderSent = true;
+      if (!isPlan && verifyState !== "verified") {
         messages.push({ role: "assistant", content: turnText });
-        messages.push({
-          role: "user",
-          content: "Before finishing, run run_checks or run_tests to verify your edits.",
-        });
+        if (verifyNudges >= 3) {
+          finalText = turnText;
+          options.onEvent?.({
+            type: "done",
+            finalText,
+            iterations: iteration,
+            reason: "unverified",
+          });
+          return { finalText, iterations: iteration, totalUsage, reason: "unverified" };
+        }
+        verifyNudges++;
+        const nudgeText =
+          verifyState === "failed_verify"
+            ? "Your last checks failed. Fix the problem and rerun run_checks before finishing."
+            : "You edited files without running checks. Run run_checks to verify your changes before finishing.";
+        messages.push({ role: "user", content: nudgeText });
         continue;
       }
       finalText = turnText;
@@ -229,6 +303,19 @@ async function runLoop(options: RunAgentOptions, messages: LlmMessage[]): Promis
         return { role: "tool", toolCallId: call.id, toolName: call.name, content: out };
       }
 
+      if (isPlan && !PLAN_ALLOWED_TOOLS.has(call.name)) {
+        const errText =
+          "Plan mode: only read tools are available. Describe the change in your plan instead.";
+        options.onEvent?.({
+          type: "tool_end",
+          call,
+          result: errText,
+          isError: true,
+          durationMs: Date.now() - started,
+        });
+        return { role: "tool", toolCallId: call.id, toolName: call.name, content: errText };
+      }
+
       if (!toolMap.has(call.name)) {
         consecutiveRepairs++;
         const errText = `Unknown tool '${call.name}'. Valid tools: ${validToolNames.join(", ")}`;
@@ -249,12 +336,21 @@ async function runLoop(options: RunAgentOptions, messages: LlmMessage[]): Promis
         consecutiveRepairs = 0;
       }
 
+      let modelContent = res.text;
       if (!res.isError) {
         if (MUTATING_TOOLS.has(call.name)) {
-          didMutateWithoutVerify = true;
+          verifyState = "needs_verify";
         }
         if (VERIFY_TOOLS.has(call.name) || call.name === "apply_and_verify") {
-          didMutateWithoutVerify = false;
+          const outcome = verifyOutcome(call.name, res.text);
+          if (outcome === "passed") {
+            verifyState = "verified";
+          } else if (outcome === "failed") {
+            verifyState = "failed_verify";
+          } else if (verifyState !== "verified") {
+            modelContent +=
+              "\n[Verification status is unknown or still running; wait for the job to finish or rerun run_checks.]";
+          }
         }
       }
 
@@ -265,7 +361,7 @@ async function runLoop(options: RunAgentOptions, messages: LlmMessage[]): Promis
         isError: res.isError,
         durationMs: Date.now() - started,
       });
-      return { role: "tool", toolCallId: call.id, toolName: call.name, content: res.text };
+      return { role: "tool", toolCallId: call.id, toolName: call.name, content: modelContent };
     };
 
     const allReadOnly = turnCalls.every((c) => toolMap.get(c.name)?.readOnly);

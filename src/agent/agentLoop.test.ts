@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { runAgent } from "./agentLoop.js";
+import { MCP_TOOL_DEFINITIONS } from "../mcp/toolDefinitions.js";
+import { PLAN_ALLOWED_TOOLS, runAgent } from "./agentLoop.js";
+import { buildAgentSystemPrompt } from "./systemPrompt.js";
 import { FakeLlmProvider } from "./providers/fake.js";
 import type { AgentToolExecutor } from "./toolBridge.js";
 import type { LlmMessage, LlmStreamChunk } from "./types.js";
@@ -134,12 +136,166 @@ describe("runAgent", () => {
     ]);
     const res = await runAgent({
       provider,
-      tools: makeFakeTools({}),
+      tools: makeFakeTools({
+        run_checks: () => ({
+          text: JSON.stringify({ status: "passed", allPassed: true }),
+          isError: false,
+        }),
+      }),
       task: "Edit and verify",
       signal: new AbortController().signal,
     });
     assert.equal(res.reason, "stop");
     assert.equal(res.finalText, "Verified!");
+  });
+
+  it("nudges after failing run_checks and stops once fixed and passing", async () => {
+    let checkCalls = 0;
+    const provider = new FakeLlmProvider([
+      [
+        { type: "tool_call", call: { id: "1", name: "edit_file", arguments: { path: "a.ts" } } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "tool_call", call: { id: "2", name: "run_checks", arguments: {} } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "text", delta: "Tried to stop while failing" },
+        { type: "done", finishReason: "stop" },
+      ],
+      [
+        { type: "tool_call", call: { id: "3", name: "edit_file", arguments: { path: "a.ts" } } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "tool_call", call: { id: "4", name: "run_checks", arguments: {} } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "text", delta: "All fixed" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const res = await runAgent({
+      provider,
+      tools: makeFakeTools({
+        run_checks: () => {
+          checkCalls++;
+          return checkCalls === 1
+            ? { text: JSON.stringify({ status: "failed", allPassed: false }), isError: false }
+            : { text: JSON.stringify({ status: "passed", allPassed: true }), isError: false };
+        },
+      }),
+      task: "Fix and verify",
+      signal: new AbortController().signal,
+    });
+    assert.equal(res.reason, "stop");
+    assert.equal(res.finalText, "All fixed");
+    assert.equal(checkCalls, 2);
+  });
+
+  it("ends with unverified after 3 nudges", async () => {
+    const provider = new FakeLlmProvider([
+      [
+        { type: "tool_call", call: { id: "1", name: "edit_file", arguments: { path: "a.ts" } } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "text", delta: "Stop 1" },
+        { type: "done", finishReason: "stop" },
+      ],
+      [
+        { type: "text", delta: "Stop 2" },
+        { type: "done", finishReason: "stop" },
+      ],
+      [
+        { type: "text", delta: "Stop 3" },
+        { type: "done", finishReason: "stop" },
+      ],
+      [
+        { type: "text", delta: "Stop 4" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const res = await runAgent({
+      provider,
+      tools: makeFakeTools({}),
+      task: "Edit without verify",
+      signal: new AbortController().signal,
+    });
+    assert.equal(res.reason, "unverified");
+    assert.equal(res.finalText, "Stop 4");
+  });
+
+  it("allows finishing when project has no checks (not_run with no stages)", async () => {
+    const provider = new FakeLlmProvider([
+      [
+        { type: "tool_call", call: { id: "1", name: "edit_file", arguments: { path: "a.ts" } } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "tool_call", call: { id: "2", name: "run_checks", arguments: {} } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "text", delta: "Done" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const res = await runAgent({
+      provider,
+      tools: makeFakeTools({
+        run_checks: () => ({
+          text: JSON.stringify({ status: "not_run", allPassed: false, stages: [] }),
+          isError: false,
+        }),
+      }),
+      task: "No checks project",
+      signal: new AbortController().signal,
+    });
+    assert.equal(res.reason, "stop");
+  });
+
+  it("does not treat unknown verification results as verified", async () => {
+    const provider = new FakeLlmProvider([
+      [
+        { type: "tool_call", call: { id: "1", name: "edit_file", arguments: { path: "a.ts" } } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "tool_call", call: { id: "2", name: "run_checks", arguments: {} } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "text", delta: "s1" },
+        { type: "done", finishReason: "stop" },
+      ],
+      [
+        { type: "text", delta: "s2" },
+        { type: "done", finishReason: "stop" },
+      ],
+      [
+        { type: "text", delta: "s3" },
+        { type: "done", finishReason: "stop" },
+      ],
+      [
+        { type: "text", delta: "s4" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const res = await runAgent({
+      provider,
+      tools: makeFakeTools({
+        run_checks: () => ({
+          text: JSON.stringify({ status: "running", allPassed: false }),
+          isError: false,
+        }),
+      }),
+      task: "Unknown verify",
+      signal: new AbortController().signal,
+    });
+    assert.equal(res.reason, "unverified");
   });
 
   it("enforces maxIterations and AbortSignal", async () => {
@@ -285,5 +441,130 @@ describe("runAgent", () => {
     });
     assert.equal(r2.reason, "repair_limit");
     assertClosed(repair);
+  });
+
+  it("plan mode allowlist names all exist in MCP_TOOL_DEFINITIONS", () => {
+    const defined = new Set(MCP_TOOL_DEFINITIONS.map((t) => t.name));
+    defined.add("agent_todos");
+    for (const name of PLAN_ALLOWED_TOOLS) {
+      assert.ok(defined.has(name), `Unknown tool in PLAN_ALLOWED_TOOLS: ${name}`);
+    }
+  });
+
+  it("plan mode filters tools and blocks write tools even when provider calls one", async () => {
+    let writeCalled = false;
+    const provider = new FakeLlmProvider([
+      [
+        { type: "tool_call", call: { id: "1", name: "edit_file", arguments: { path: "a.ts" } } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "text", delta: "1. Edit a.ts" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const tools = makeFakeTools({
+      edit_file: () => {
+        writeCalled = true;
+        return { text: "edited", isError: false };
+      },
+    });
+    const history: LlmMessage[] = [];
+    const res = await runAgent({
+      provider,
+      tools,
+      task: "Plan a change",
+      mode: "plan",
+      systemPrompt: buildAgentSystemPrompt({ mode: "plan" }),
+      signal: new AbortController().signal,
+      history,
+    });
+    assert.equal(res.reason, "stop");
+    assert.equal(writeCalled, false);
+    const toolMsg = history.find((m) => m.role === "tool");
+    assert.match(toolMsg?.content ?? "", /Plan mode: only read tools are available/);
+    assert.match(provider.recordedMessages[0][0].content, /Plan Mode/);
+  });
+
+  it("summarises dropped turns once when history exceeds trim budget and counts usage", async () => {
+    const history: LlmMessage[] = [
+      { role: "user", content: `old task ${"x".repeat(600)}` },
+      { role: "assistant", content: `old reply ${"y".repeat(600)}` },
+      { role: "user", content: "recent task" },
+      { role: "assistant", content: "recent reply" },
+    ];
+    const provider = new FakeLlmProvider([
+      [
+        { type: "text", delta: "Goal: old task. Decided X." },
+        { type: "usage", usage: { inputTokens: 15, outputTokens: 5 } },
+        { type: "done", finishReason: "stop" },
+      ],
+      [
+        { type: "text", delta: "Final answer" },
+        { type: "usage", usage: { inputTokens: 20, outputTokens: 10 } },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const res = await runAgent({
+      provider,
+      tools: makeFakeTools({}),
+      task: "next",
+      signal: new AbortController().signal,
+      history,
+      limits: { contextWindowTokens: 400 },
+    });
+    assert.equal(res.reason, "stop");
+    assert.equal(provider.recordedMessages.length, 2);
+    assert.match(history[0].content, /^Summary of the earlier part of this conversation:/);
+    assert.match(history[0].content, /Goal: old task/);
+    assert.deepEqual(res.totalUsage, { inputTokens: 35, outputTokens: 15 });
+    assertClosed(history);
+  });
+
+  it("falls back to dropping turns if summariser throws, and skips when history fits", async () => {
+    const history: LlmMessage[] = [
+      { role: "user", content: `old task ${"x".repeat(600)}` },
+      { role: "assistant", content: `old reply ${"y".repeat(600)}` },
+    ];
+    const provider = new FakeLlmProvider([
+      () => {
+        throw new Error("boom");
+      },
+      [
+        { type: "text", delta: "Fallback ok" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const res = await runAgent({
+      provider,
+      tools: makeFakeTools({}),
+      task: "next",
+      signal: new AbortController().signal,
+      history,
+      limits: { contextWindowTokens: 400 },
+    });
+    assert.equal(res.reason, "stop");
+    assert.equal(res.finalText, "Fallback ok");
+    assertClosed(history);
+
+    // Short history makes no extra call
+    const shortHistory: LlmMessage[] = [
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "hello" },
+    ];
+    const p2 = new FakeLlmProvider([
+      [
+        { type: "text", delta: "ok" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    await runAgent({
+      provider: p2,
+      tools: makeFakeTools({}),
+      task: "next",
+      signal: new AbortController().signal,
+      history: shortHistory,
+    });
+    assert.equal(p2.recordedMessages.length, 1);
   });
 });

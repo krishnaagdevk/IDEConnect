@@ -4,8 +4,10 @@ import {
   closeHistory,
   compactMessages,
   estimateMessagesTokens,
+  summariseTurns,
   trimHistory,
 } from "./compaction.js";
+import { FakeLlmProvider } from "./providers/fake.js";
 import type { LlmMessage } from "./types.js";
 
 describe("compactMessages", () => {
@@ -90,5 +92,50 @@ describe("history helpers", () => {
     const once = compactMessages(messages, 100);
     assert.match(once[0].content, /\(ok\)/);
     assert.equal(compactMessages(once, 100)[0].content, once[0].content);
+  });
+
+  it("summariseTurns sends only tool names and first line, and returns undefined on error", async () => {
+    const provider = new FakeLlmProvider([
+      [
+        { type: "text", delta: "Summary text" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const summary = await summariseTurns(
+      provider,
+      [
+        { role: "user", content: "Fix bug" },
+        {
+          role: "assistant",
+          content: "",
+          toolCalls: [{ id: "c1", name: "run_command", arguments: {} }],
+        },
+        {
+          role: "tool",
+          toolCallId: "c1",
+          toolName: "run_command",
+          content: "first line\nSECRET_KEY=12345",
+        },
+        { role: "assistant", content: "Done" },
+      ],
+      new AbortController().signal,
+    );
+    assert.equal(summary, "Summary text");
+    const promptSent = provider.recordedMessages[0].map((m) => m.content).join("\n");
+    assert.ok(promptSent.includes("run_command"));
+    assert.ok(promptSent.includes("first line"));
+    assert.ok(!promptSent.includes("SECRET_KEY=12345"));
+
+    const throwing = new FakeLlmProvider([
+      () => {
+        throw new Error("network fail");
+      },
+    ]);
+    const fallback = await summariseTurns(
+      throwing,
+      [{ role: "user", content: "hi" }],
+      new AbortController().signal,
+    );
+    assert.equal(fallback, undefined);
   });
 });
