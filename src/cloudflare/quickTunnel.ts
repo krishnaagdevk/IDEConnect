@@ -1,3 +1,4 @@
+import { nodeFetch } from "../net/nodeFetch.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import type { Logger } from "../logger.js";
 import type { PublicTunnelHandle } from "../tunnel/types.js";
@@ -5,8 +6,8 @@ import type { PublicTunnelHandle } from "../tunnel/types.js";
 const TRY_CLOUDFLARE_URL = /https:\/\/[a-z0-9-]+\.trycloudflare\.com\/?/gi;
 
 const START_TIMEOUT_MS = 120_000;
-/** Extra delay after connector registration before exposing the public URL. */
-const EDGE_PROPAGATION_MS = 8_000;
+/** Extra delay after connector registration before exposing the public URL. Raise if early requests fail. */
+const EDGE_PROPAGATION_MS = 2_000;
 const REGISTERED_CONNECTION_RE = /Registered tunnel connection/i;
 const METRICS_SERVER_RE = /Starting metrics server on ([\d.]+):(\d+)(?:\/metrics)?/i;
 
@@ -28,7 +29,7 @@ function killProcess(proc: ChildProcess): void {
 
 async function metricsReady(host: string, port: number): Promise<boolean> {
   try {
-    const res = await fetch(`http://${host}:${port}/ready`, {
+    const res = await nodeFetch(`http://${host}:${port}/ready`, {
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {

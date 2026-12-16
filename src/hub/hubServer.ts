@@ -594,7 +594,11 @@ export async function startHubServer(options: HubServerOptions): Promise<HubServ
         sendJson(res, 401, { error: "HUB_UNAUTHORIZED" });
         return;
       }
-      const rawBody = await readRawBody(req, maxBodyBytes);
+      const rawBody = await readRawBody(req, maxBodyBytes).catch(() => undefined);
+      if (!rawBody) {
+        res.destroy(); // client dropped or oversized; an uncaught rejection would kill the daemon
+        return;
+      }
       let parsed: Record<string, unknown> = {};
       try {
         parsed =
@@ -873,7 +877,10 @@ export async function startHubServer(options: HubServerOptions): Promise<HubServ
       if (healthTimer) {
         clearInterval(healthTimer);
       }
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      });
     },
   };
 }

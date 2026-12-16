@@ -43,6 +43,7 @@ export type PublicTunnelProvider = "ngrok" | "cloudflare";
 export interface ConnectorPanelState {
   workspaceName: string;
   mcpRunning: boolean;
+  starting?: boolean;
   publicUrl?: string;
   lockedProjectUrl?: string;
   localPort?: number;
@@ -78,6 +79,15 @@ function brandLogoLargeMarkup(logoUri: string): string {
   return `<img class="brand-logo-lg" src="${escapeHtml(logoUri)}" width="72" height="72" alt="" aria-hidden="true" />`;
 }
 
+/** Renders the two header controls: Play/Pause toggle and Restart. */
+export function renderHeaderActions(mcpRunning: boolean, starting = false): string {
+  const toggleBtn = mcpRunning
+    ? `<button class="icon-btn" data-action="stop" title="Pause" aria-label="Pause IDEConnect">⏸</button>`
+    : `<button class="icon-btn" data-action="start" title="Start" aria-label="Start IDEConnect"${starting ? " disabled" : ""}>▶</button>`;
+  const restartBtn = `<button class="icon-btn" data-action="restart" title="Restart" aria-label="Restart IDEConnect">↻</button>`;
+  return `${toggleBtn}\n            ${restartBtn}`;
+}
+
 export class ConnectorPanel implements vscode.WebviewViewProvider {
   private panel: vscode.WebviewPanel | undefined;
   private sidebarView: vscode.WebviewView | undefined;
@@ -107,6 +117,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
   private activitySub: { dispose(): void } | undefined;
   private contextSub: { dispose(): void } | undefined;
   private renderDebounceTimer: ReturnType<typeof setTimeout> | undefined;
+  private renderSeq = 0;
 
   readonly viewType = "ideconnect.sidebar";
 
@@ -799,6 +810,16 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
         await this.renderHtml();
         break;
 
+      case "dismissWarning":
+        this.connectionService.dismissWarning();
+        await this.renderHtml();
+        break;
+
+      case "dismissUrlChanged":
+        this.connectionService.dismissUrlChanged();
+        await this.renderHtml();
+        break;
+
       case "changePort": {
         const config = vscode.workspace.getConfiguration("ideconnect");
         const currentPort = config.get<number>("mcp.port", 0);
@@ -837,6 +858,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
     if (!this.panel?.visible && !this.sidebarView?.visible) {
       return;
     }
+    const seq = ++this.renderSeq;
 
     const state = this.connectionService.getPanelState();
     const config = vscode.workspace.getConfiguration("ideconnect");
@@ -880,12 +902,16 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
     const openProjects = Object.values(hubRegistry.windows);
 
     const permissionLevels = this.connectionService.getToolPermissionStore().snapshot();
+    if (seq !== this.renderSeq) {
+      return;
+    }
 
     const baseData = {
       step: this.currentStep,
       permissionLevels,
       workspaceName: state.workspaceName,
       mcpRunning: state.mcpRunning,
+      starting: state.starting ?? false,
       publicUrl: state.publicUrl,
       lockedProjectUrl: state.lockedProjectUrl,
       endpointUrl: state.publicUrl,
@@ -909,6 +935,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       ngrokDomain,
       hasCompletedSetup,
       friendlyError: friendlyErr,
+      errorDetail: state.error,
       warning: state.warning,
       projectContext,
       recentActivity,
@@ -936,6 +963,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
     step: PanelViewStep;
     workspaceName: string;
     mcpRunning: boolean;
+    starting?: boolean;
     endpointUrl?: string;
     lockedProjectUrl?: string;
     localPort?: number;
@@ -958,6 +986,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
     ngrokDomain: string;
     hasCompletedSetup: boolean;
     friendlyError?: FriendlyError;
+    errorDetail?: string;
     warning?: string;
     permissionLevels: Record<string, ToolPermissionLevel>;
     projectContext: ProjectContext;
@@ -973,6 +1002,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       step,
       workspaceName,
       mcpRunning,
+      starting,
       endpointUrl,
       lockedProjectUrl,
       localPort,
@@ -995,6 +1025,7 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
       ngrokDomain,
       hasCompletedSetup,
       friendlyError,
+      errorDetail,
       warning,
       permissionLevels,
       projectContext,
@@ -1024,6 +1055,7 @@ ${CONNECTOR_PANEL_CSS}
       step,
       workspaceName,
       mcpRunning,
+      starting,
       endpointUrl,
       lockedProjectUrl,
       localPort,
@@ -1046,6 +1078,7 @@ ${CONNECTOR_PANEL_CSS}
       ngrokDomain,
       hasCompletedSetup,
       friendlyError,
+      errorDetail,
       warning,
       permissionLevels,
       projectContext,
@@ -1067,40 +1100,14 @@ ${CONNECTOR_PANEL_CSS}
       post("setPermissionLevel", { tool, level });
     }
 
-    let selectedMode = "${connectionMode === "public" ? "public" : "local"}";
     let selectedPublicProvider = "${setupPublicProvider === "cloudflare" ? "cloudflare" : "ngrok"}";
 
     function syncPublicSections() {
-      const publicDetails = document.getElementById("public-details");
       const ngrokSection = document.getElementById("ngrok-section");
       const cloudflareSection = document.getElementById("cloudflare-section");
-      const isPublic = selectedMode === "public";
-      if (publicDetails) publicDetails.style.display = isPublic ? "block" : "none";
-      if (!isPublic) return;
       const isNgrok = selectedPublicProvider === "ngrok";
       if (ngrokSection) ngrokSection.style.display = isNgrok ? "block" : "none";
       if (cloudflareSection) cloudflareSection.style.display = isNgrok ? "none" : "block";
-    }
-
-    function selectMode(mode) {
-      selectedMode = mode;
-      const localCard = document.getElementById("mode-local");
-      const publicCard = document.getElementById("mode-public");
-
-      if (localCard && publicCard) {
-        if (mode === "local") {
-          localCard.classList.add("selected");
-          localCard.setAttribute("aria-checked", "true");
-          publicCard.classList.remove("selected");
-          publicCard.setAttribute("aria-checked", "false");
-        } else {
-          publicCard.classList.add("selected");
-          publicCard.setAttribute("aria-checked", "true");
-          localCard.classList.remove("selected");
-          localCard.setAttribute("aria-checked", "false");
-        }
-      }
-      syncPublicSections();
     }
 
     function selectPublicProvider(provider) {
@@ -1131,12 +1138,27 @@ ${CONNECTOR_PANEL_CSS}
       const domain = domainInput ? domainInput.value : "";
 
       post("saveConnection", {
-        mode: selectedMode,
+        mode: "public",
         publicProvider: selectedPublicProvider,
         ngrokAuthtoken: authtoken,
         ngrokDomain: domain
       });
     }
+
+    document.addEventListener("focusin", (e) => {
+      const el = e.target;
+      if (el && el.id === "ngrokAuthtoken" && el.dataset && el.dataset.saved === "1") {
+        el.value = "";
+        el.dataset.saved = "0";
+      }
+    });
+
+    document.addEventListener("input", (e) => {
+      const el = e.target;
+      if (el && el.id === "ngrokAuthtoken" && el.dataset && el.dataset.saved === "1") {
+        el.dataset.saved = "0";
+      }
+    });
 
     syncPublicSections();
 
@@ -1193,8 +1215,6 @@ ${CONNECTOR_PANEL_CSS}
         post("resolveApproval", { id: el.dataset.id, decision: el.dataset.decision });
       } else if (action === "setPermissionLevel") {
         setPermissionLevel(el.dataset.tool, el.dataset.level);
-      } else if (action === "selectMode") {
-        selectMode(el.dataset.mode);
       } else if (action === "selectPublicProvider") {
         selectPublicProvider(el.dataset.provider);
       } else if (action === "submitConnection") {
@@ -1276,6 +1296,7 @@ ${CONNECTOR_PANEL_CSS}
     step: PanelViewStep;
     workspaceName: string;
     mcpRunning: boolean;
+    starting?: boolean;
     endpointUrl?: string;
     lockedProjectUrl?: string;
     localPort?: number;
@@ -1298,6 +1319,7 @@ ${CONNECTOR_PANEL_CSS}
     ngrokDomain: string;
     hasCompletedSetup: boolean;
     friendlyError?: FriendlyError;
+    errorDetail?: string;
     warning?: string;
     permissionLevels: Record<string, ToolPermissionLevel>;
     projectContext: ProjectContext;
@@ -1406,7 +1428,6 @@ ${CONNECTOR_PANEL_CSS}
     ngrokDomain: string;
     hasCompletedSetup: boolean;
   }): string {
-    const isPublic = data.connectionMode === "public";
     const isNgrok = data.setupPublicProvider !== "cloudflare";
     const tokenPlaceholder = data.hasNgrokToken
       ? "Configured in SecretStorage (leave blank to keep)"
@@ -1419,50 +1440,9 @@ ${CONNECTOR_PANEL_CSS}
           <h1>IDEConnect</h1>
         </div>
       </div>
-      <p class="tagline">How do you want IDEConnect to connect?</p>
+      <p class="tagline">Choose your HTTPS tunnel provider for web chats</p>
 
-      <div class="option-group" role="radiogroup" aria-label="Connection options">
-        <div
-          id="mode-local"
-          class="option-card ${!isPublic ? "selected" : ""}"
-          data-action="selectMode" data-mode="local"
-          tabindex="0"
-          role="radio"
-          aria-checked="${!isPublic ? "true" : "false"}"
-          aria-label="Localhost option"
-        >
-          <div class="radio-circle"></div>
-          <div class="option-content">
-            <div class="option-header">
-              <span class="option-title">Localhost only</span>
-            </div>
-            <p class="option-desc">Only accessible from this computer.</p>
-          </div>
-        </div>
-
-        <div
-          id="mode-public"
-          style="order:-1"
-          class="option-card ${isPublic ? "selected" : ""}"
-          data-action="selectMode" data-mode="public"
-          tabindex="0"
-          role="radio"
-          aria-checked="${isPublic ? "true" : "false"}"
-          aria-label="Public connection option"
-        >
-          <div class="radio-circle"></div>
-          <div class="option-content">
-            <div class="option-header">
-              <span class="option-title">Public connection (ngrok / Cloudflare)</span>
-              <span class="badge-recommended">Recommended</span>
-            </div>
-            <p class="option-desc">Expose IDEConnect through an HTTPS tunnel, available to web agents.</p>
-          </div>
-        </div>
-      </div>
-
-      <div id="public-details" style="display: ${isPublic ? "block" : "none"};">
-        <p class="section-title" style="margin-top: 4px;">Tunnel provider</p>
+      <div id="public-details">
         <div class="option-group" role="radiogroup" aria-label="Public tunnel provider">
           <div
             id="provider-ngrok"
@@ -1494,7 +1474,7 @@ ${CONNECTOR_PANEL_CSS}
           </div>
         </div>
 
-        <div id="ngrok-section" class="ngrok-fields" style="display: ${isPublic && isNgrok ? "block" : "none"};">
+        <div id="ngrok-section" class="ngrok-fields" style="display: ${isNgrok ? "block" : "none"};">
           <div class="form-group">
             <div class="label-row">
               <label for="ngrokAuthtoken">ngrok Authtoken</label>
@@ -1510,8 +1490,6 @@ ${CONNECTOR_PANEL_CSS}
               placeholder="${escapeHtml(tokenPlaceholder)}"
               value="${data.hasNgrokToken ? "••••••••••••••••" : ""}"
               data-saved="${data.hasNgrokToken ? "1" : "0"}"
-              onfocus="if(this.dataset.saved==='1'){this.value='';this.dataset.saved='0';}"
-              data-oninput="clearSaved"
               autocomplete="off"
               spellcheck="false"
             />
@@ -1536,7 +1514,7 @@ ${CONNECTOR_PANEL_CSS}
           </div>
         </div>
 
-        <div id="cloudflare-section" class="ngrok-fields" style="display: ${isPublic && !isNgrok ? "block" : "none"};">
+        <div id="cloudflare-section" class="ngrok-fields" style="display: ${!isNgrok ? "block" : "none"};">
           <div class="guide-box" style="margin-top: 0;">
             <div class="guide-title">Cloudflare Quick Tunnel setup</div>
             <ol class="guide-steps">
@@ -1563,6 +1541,7 @@ ${CONNECTOR_PANEL_CSS}
     logoUri: string;
     workspaceName: string;
     mcpRunning: boolean;
+    starting?: boolean;
     endpointUrl?: string;
     lockedProjectUrl?: string;
     localPort?: number;
@@ -1581,6 +1560,7 @@ ${CONNECTOR_PANEL_CSS}
     lastRedoableFile?: string;
     redoableEditCount: number;
     friendlyError?: FriendlyError;
+    errorDetail?: string;
     warning?: string;
     projectContext: ProjectContext;
     recentActivity: ActivityEvent[];
@@ -1590,6 +1570,7 @@ ${CONNECTOR_PANEL_CSS}
   }): string {
     const {
       mcpRunning,
+      starting = false,
       endpointUrl,
       lockedProjectUrl,
       connectionMode,
@@ -1607,6 +1588,7 @@ ${CONNECTOR_PANEL_CSS}
       redoableEditCount,
       workspaceName,
       friendlyError,
+      errorDetail,
       warning,
       projectContext,
       recentActivity,
@@ -1632,9 +1614,15 @@ ${CONNECTOR_PANEL_CSS}
     if (friendlyError) {
       statusClass = "error";
       statusText = "Error";
+    } else if (starting && !endpointUrl) {
+      statusClass = "stopped";
+      statusText = "Starting…";
     } else if (mcpRunning) {
       statusClass = "running";
       statusText = "Running";
+    } else if (starting) {
+      statusClass = "stopped";
+      statusText = "Starting…";
     }
 
     const modeLabel =
@@ -1645,7 +1633,7 @@ ${CONNECTOR_PANEL_CSS}
             ? "Public (ngrok)"
             : "Public"
         : "Localhost";
-    const displayEndpoint = endpointUrl ?? "(not running)";
+    const displayEndpoint = endpointUrl ?? (starting ? "Connecting tunnel…" : "(not running)");
     const endpointMuted = !endpointUrl;
     const pillClass =
       statusClass === "running"
@@ -1666,12 +1654,7 @@ ${CONNECTOR_PANEL_CSS}
           </div>
           <div class="header-actions">
             <span class="status-pill ${pillClass}" aria-live="polite" aria-label="Status: ${statusText}"><span class="status-dot ${statusClass}"></span><span class="status-text">${statusText}</span></span>
-            ${
-              mcpRunning
-                ? `<button class="icon-btn" data-action="restart" title="Restart">↻</button>
-                   <button class="icon-btn" data-action="stop" title="Stop">■</button>`
-                : `<button class="primary" style="width:auto;padding:4px 10px;font-size:11px;" data-action="start">Start</button>`
-            }
+            ${renderHeaderActions(mcpRunning, starting)}
           </div>
         </div>
         <div class="tab-bar" role="tablist" aria-label="IDEConnect sections">
@@ -1726,9 +1709,14 @@ ${CONNECTOR_PANEL_CSS}
 
       ${
         friendlyError
-          ? `
+          ? (() => {
+              const firstLine = (errorDetail ?? "").split(/\r?\n/)[0]?.trim() ?? "";
+              const detailLine =
+                firstLine && firstLine !== friendlyError.message ? firstLine.slice(0, 240) : "";
+              return `
         <div class="alert alert-error">
           <div>${escapeHtml(friendlyError.message)}</div>
+          ${detailLine ? `<div class="helper-text" style="margin:4px 0 0 0;word-break:break-word;">${escapeHtml(detailLine)}</div>` : ""}
           <div class="alert-actions">
             ${
               friendlyError.type === "port"
@@ -1743,15 +1731,17 @@ ${CONNECTOR_PANEL_CSS}
             <button class="primary" data-action="restart">Try Again</button>
           </div>
         </div>
-      `
+      `;
+            })()
           : ""
       }
 
       ${
         warning && !friendlyError
           ? `
-        <div class="alert alert-warn">
-          ${escapeHtml(warning)}
+        <div class="alert alert-warn" style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div style="min-width:0;flex:1;">${escapeHtml(warning)}</div>
+          <button class="icon-btn" data-action="dismissWarning" title="Dismiss" aria-label="Dismiss warning" style="flex-shrink:0;">×</button>
         </div>
       `
           : ""

@@ -290,3 +290,25 @@ describe("IDEConnect Hub Server", () => {
     );
   });
 });
+
+it("hub stop() does not hang on a connection that is still open", async () => {
+  const baseDir = await fs.mkdtemp(path.join(os.tmpdir(), "hub-stop-"));
+  const hub = await startHubServer({ port: 0, hubSecret: "s", baseDir, requireAuth: true });
+  // Headers sent, body never finished: the request stays active, like an SSE stream.
+  const req = http.request({
+    port: hub.port,
+    host: "127.0.0.1",
+    method: "POST",
+    path: "/_hub/auth",
+    headers: { "x-ideconnect-hub-secret": "s", "content-length": "10" },
+  });
+  req.on("error", () => undefined);
+  req.write("{");
+  await new Promise((r) => setTimeout(r, 100));
+  const outcome = await Promise.race([
+    hub.stop().then(() => "stopped"),
+    new Promise((r) => setTimeout(() => r("hung"), 2_000)),
+  ]);
+  req.destroy();
+  assert.equal(outcome, "stopped");
+});

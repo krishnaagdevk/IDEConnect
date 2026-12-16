@@ -34,9 +34,12 @@ test("connected clients card lists chats newest first and escapes names", () => 
   assert.match(renderConnectedClientsCard([], 0), /No chat has called a tool/);
 });
 
-test("url-changed badge only renders when changed", () => {
+test("url-changed badge only renders when changed and includes dismiss button", () => {
   assert.equal(renderUrlChangedBadge(false), "");
-  assert.match(renderUrlChangedBadge(true), /Public URL changed/);
+  const html = renderUrlChangedBadge(true);
+  assert.match(html, /Public URL changed/);
+  assert.match(html, /data-action="dismissUrlChanged"/);
+  assert.match(html, /×/);
 });
 
 test("health card reports tunnel, tools and errors", () => {

@@ -1152,6 +1152,8 @@ export async function startMcpHttpServer(options: McpServerOptions): Promise<Mcp
 
       await new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
+        // close() alone waits for open streams (SSE, tunnel keep-alives), hanging Stop forever.
+        server.closeAllConnections();
       });
       log.info("MCP server stopped");
     },

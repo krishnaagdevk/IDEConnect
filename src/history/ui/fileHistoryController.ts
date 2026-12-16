@@ -831,14 +831,25 @@ export class FileHistoryController implements vscode.Disposable {
     const ok = await vscode.workspace.applyEdit(edit);
     if (ok) {
       await doc.save();
+      const afterTextSaved = doc.getText();
       const revertRev = store.recordChange({
         path: r.path,
         before: currentText,
-        after: res.content,
+        after: afterTextSaved,
         tool: "history-revert",
         client: "VS Code",
         note: `Reverted hunk #${hunkIndex + 1} of ${r.id}`,
       });
+      this.services.editHistory.pushRedoBatch([
+        {
+          path: r.path,
+          existed: true,
+          previousContent: currentText,
+          expectedHashAfter: contentSha256(afterTextSaved),
+          tool: "history-revert",
+          timestamp: Date.now(),
+        },
+      ]);
       const hunk = r.hunks[hunkIndex];
       const revealLine = Math.max(0, (hunk?.oldStart ?? hunk?.newStart ?? 1) - 1);
       const selection = new vscode.Range(revealLine, 0, revealLine, 0);

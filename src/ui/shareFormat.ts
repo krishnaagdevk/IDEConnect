@@ -62,7 +62,7 @@ export function formatTerminalForChat(
     );
   if (opts.note) header.push(opts.note);
   const body = text || "(terminal output was empty)";
-  return `${header.join("\n")}\n\n${fence(body, "text")}\n\nPlease explain what went wrong and give me the exact fix.\n`;
+  return `${header.join("\n")}\n\n${fence(body, "text")}\n\nPlease explain what went wrong and give me the exact fix and fix it.\n`;
 }
 
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2, hint: 3 } as const;

@@ -1,3 +1,4 @@
+import { nodeFetch } from "./net/nodeFetch.js";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
@@ -11,7 +12,6 @@ import { resolveNgrokStaticDomain, staticDomainSource } from "./ngrok/config.js"
 import { ngrokAuthtokenSource, resolveNgrokAuthtokenSecure } from "./ngrok/secrets.js";
 import type { NgrokTunnelHandle } from "./ngrok/tunnel.js";
 import type { PublicTunnelHandle, PublicTunnelProvider } from "./tunnel/types.js";
-import { buildProviderOrder } from "./tunnel/providerOrder.js";
 import { workspaceFolderName } from "./workspace/filesystem.js";
 import { revertEditBatch } from "./workspace/undoExecutor.js";
 import { StatusBarController } from "./ui/statusBar.js";
@@ -81,6 +81,7 @@ export class ConnectionService {
   private lastError: string | undefined;
   private lastWarning: string | undefined;
   private starting = false;
+  private startPromise: Promise<void> | undefined;
   private healthLoopTimer: ReturnType<typeof setInterval> | undefined;
   private lastHealthTickAt = 0;
   private consecutiveTunnelFailures = 0;
@@ -186,6 +187,7 @@ export class ConnectionService {
     return {
       workspaceName,
       mcpRunning: Boolean(this.mcp),
+      starting: this.starting,
       publicUrl: this.connectorUrl,
       lockedProjectUrl: this.lockedProjectUrl,
       localPort: this.mcp?.port,
@@ -397,6 +399,18 @@ export class ConnectionService {
   }
 
   async start(): Promise<void> {
+    if (this.startPromise) {
+      return this.startPromise;
+    }
+
+    const run = this.runStart().finally(() => {
+      this.startPromise = undefined;
+    });
+    this.startPromise = run;
+    return run;
+  }
+
+  private async runStart(): Promise<void> {
     if (this.starting) {
       return;
     }
@@ -413,6 +427,7 @@ export class ConnectionService {
     this.lastError = undefined;
     this.lastWarning = undefined;
     this.statusBar.setStatus("connecting");
+    this.panel.update();
     this.log.show(true);
 
     try {
@@ -446,7 +461,6 @@ export class ConnectionService {
       const hubPort = config.get<number>("hub.port", 39393);
       const routeRootToFocusedWindow = config.get<boolean>("hub.routeRootToFocusedWindow", false);
       const allowEphemeralFallback = config.get<boolean>("ngrok.allowEphemeralFallback", false);
-      const providerOrder = buildProviderOrder(publicProvider, Boolean(authtoken));
       let hubFailure: string | undefined;
       const slugOverride = config.get<string>("hub.projectSlug", "");
       const primaryFolder = folders[0]!;
@@ -536,6 +550,15 @@ export class ConnectionService {
         );
       }
       this.localConnectorUrl = `http://127.0.0.1:${this.mcp.port}/mcp`;
+      if (publicEnabled) {
+        this.connectionMode = "public";
+        this.publicProvider = publicProvider;
+      } else {
+        this.connectorUrl = this.localConnectorUrl;
+        this.connectionMode = "local";
+        this.publicProvider = undefined;
+        this.panel.update();
+      }
       this.log.info(`Local MCP connector: ${this.localConnectorUrl}`);
 
       let usedPublicTunnel = false;
@@ -547,6 +570,7 @@ export class ConnectionService {
         const namedValues = await this.services.auth.listNamedTokenValues();
 
         try {
+          this.log.info("Starting IDEConnect Hub and public tunnel…");
           const hubInfo = await ensureHubRunning({
             extensionPath: this.context.extensionPath,
             port: hubPort,
@@ -555,14 +579,21 @@ export class ConnectionService {
             namedTokenHashes: namedValues.map(hashAuthToken),
             routeRootToFocusedWindow,
             publicEnabled,
-            publicProvider: providerOrder[0] ?? publicProvider,
+            publicProvider,
             ngrokAuthtoken: authtoken,
             ngrokStaticDomain: staticDomain,
             ngrokAllowEphemeralFallback: allowEphemeralFallback,
             cloudflaredPath: config.get<string>("cloudflared.path", ""),
           });
           this.hub = hubInfo;
-          const gitInfo = await this.readGitSummary();
+          this.log.info("Hub ready; registering this window…");
+          // Branch/dirty are cosmetic and the heartbeat re-sends them, so a slow git must not block.
+          const gitInfo = await Promise.race([
+            this.readGitSummary(),
+            new Promise<{ branch?: string; dirty?: boolean }>((r) =>
+              setTimeout(() => r({}), 1_000),
+            ),
+          ]);
           const regResult = await registerWindowWithHub(hubInfo, {
             slug: this.projectSlug,
             name: primaryFolder.name,
@@ -576,12 +607,13 @@ export class ConnectionService {
             sharedTokenHash: sharedToken ? hashAuthToken(sharedToken) : undefined,
             namedTokenHashes: namedValues.map(hashAuthToken),
           });
+          const hubPublicUrl = regResult.publicUrl ?? hubInfo.publicUrl;
           this.localConnectorUrl = `${regResult.localBaseUrl}/mcp`;
-          this.lockedProjectUrl = `${regResult.publicUrl ?? regResult.localBaseUrl}/p/${this.projectSlug}/mcp`;
-          if (regResult.publicUrl) {
-            this.connectorUrl = `${regResult.publicUrl}/mcp`;
+          this.lockedProjectUrl = `${hubPublicUrl ?? regResult.localBaseUrl}/p/${this.projectSlug}/mcp`;
+          if (hubPublicUrl) {
+            this.connectorUrl = `${hubPublicUrl}/mcp`;
             this.connectionMode = "public";
-            this.publicProvider = providerOrder[0] ?? publicProvider;
+            this.publicProvider = publicProvider;
             usedPublicTunnel = true;
             this.log.info(
               `Hub single connector URL: ${this.connectorUrl} (project: ${this.projectSlug})`,
@@ -605,33 +637,27 @@ export class ConnectionService {
         }
       }
 
-      // Public tunnel first: if the hub path did not produce one, try each provider directly
-      // (configured provider, then the other) before settling for localhost.
+      // Respect the user's selected public tunnel provider; never silently fall back to localhost.
       if (publicEnabled && !usedPublicTunnel) {
         const failures: string[] = hubFailure ? [hubFailure] : [];
-        if (!authtoken && publicProvider === "ngrok") {
-          failures.push("ngrok authtoken not set (add one for a stable URL).");
-        }
-        for (const provider of providerOrder) {
-          const attempt = await this.tryDirectTunnel(provider, this.mcp.port, config, authtoken);
-          if (attempt.ok) {
-            usedPublicTunnel = true;
-            // Only interrupt the user when something visible changed (other provider, ephemeral URL).
-            // A hub failure alone is logged: the same provider still connected directly.
-            if (failures.length > 0 || attempt.note) {
-              const message = [...failures, attempt.note ?? `Using ${provider} instead.`].join(" ");
-              this.log.warn(message);
-              if (provider !== providerOrder[0] || attempt.note) {
-                this.lastWarning = message;
-              }
+        const attempt = await this.tryDirectTunnel(
+          publicProvider,
+          this.mcp.port,
+          config,
+          authtoken,
+        );
+        if (attempt.ok) {
+          usedPublicTunnel = true;
+          if (failures.length > 0 || attempt.note) {
+            const message = [...failures, attempt.note].filter(Boolean).join(" ");
+            this.log.warn(message);
+            if (attempt.note) {
+              this.lastWarning = message;
             }
-            break;
           }
+        } else {
           failures.push(attempt.reason);
-        }
-        if (!usedPublicTunnel) {
-          this.lastWarning = `${failures.join(" ")} Using localhost MCP URL.`;
-          this.log.error(this.lastWarning);
+          throw new Error(failures.join(" "));
         }
       } else if (hubFailure && !publicEnabled) {
         this.lastWarning = `${hubFailure} Using direct localhost MCP URL.`;
@@ -661,6 +687,7 @@ export class ConnectionService {
       vscode.window.showErrorMessage(`IDEConnect failed to start: ${message}`);
     } finally {
       this.starting = false;
+      this.panel.update();
     }
   }
 
@@ -839,6 +866,8 @@ export class ConnectionService {
   }
 
   async stop(): Promise<void> {
+    // Tearing down mid-start leaves runStart working on a disposed server; let it finish first.
+    await this.startPromise?.catch(() => undefined);
     await this.stopInternal();
     this.connectorUrl = undefined;
     this.localConnectorUrl = undefined;
@@ -865,6 +894,16 @@ export class ConnectionService {
     this.urlChanged = false;
     this.panel.update();
     vscode.window.showInformationMessage("IDEConnect connector URL copied to clipboard.");
+  }
+
+  dismissWarning(): void {
+    this.lastWarning = undefined;
+    this.panel.update();
+  }
+
+  dismissUrlChanged(): void {
+    this.urlChanged = false;
+    this.panel.update();
   }
 
   private async resolvePreferredClientToken(): Promise<string | undefined> {
@@ -1341,7 +1380,7 @@ export class ConnectionService {
 
     const healthUrl = `${new URL(this.connectorUrl).origin}/healthz`;
     try {
-      const res = await fetch(healthUrl, { signal: AbortSignal.timeout(5_000) });
+      const res = await nodeFetch(healthUrl, { signal: AbortSignal.timeout(5_000) });
       if (res.ok) {
         if (this.consecutiveTunnelFailures > 0) {
           this.consecutiveTunnelFailures = 0;

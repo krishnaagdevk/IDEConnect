@@ -67,7 +67,10 @@ export function renderUrlChangedBadge(changed: boolean): string {
     return "";
   }
   return `<div role="alert" style="${CARD}border-color:var(--vscode-errorForeground,#f14c4c);">
-    <strong style="color:var(--vscode-errorForeground,#f14c4c);">● Public URL changed</strong>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <strong style="color:var(--vscode-errorForeground,#f14c4c);">● Public URL changed</strong>
+      <button class="icon-btn" data-action="dismissUrlChanged" title="Dismiss" aria-label="Dismiss URL changed notice">×</button>
+    </div>
     <p class="helper-text" style="margin:4px 0 6px 0;">Every connected chat still uses the old address and will fail. Copy the new URL and update each chat. A ngrok static domain keeps it stable.</p>
     <button class="primary" style="width:auto;padding:4px 10px;font-size:11px;" data-action="copyEndpoint">Copy new URL</button>
   </div>`;

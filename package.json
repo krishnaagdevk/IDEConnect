@@ -2,7 +2,7 @@
   "name": "ideconnect",
   "displayName": "IDEConnect",
   "description": "IDEConnect for VS Code: connect Claude, ChatGPT, Gemini, and other MCP clients to your workspace with authenticated tools for files, git, terminal, tests, and diagnostics.",
-  "version": "1.1.0",
+  "version": "1.1.2",
   "publisher": "krishnaagarwal",
   "license": "MIT",
   "homepage": "https://github.com/krishnaagarwal/ide-connect#readme",
@@ -67,12 +67,14 @@
         {
           "id": "ideconnect.activityFeed",
           "name": "Live Activity",
-          "icon": "public/ideconnect-activitybar.svg"
+          "icon": "public/ideconnect-activitybar.svg",
+          "visibility": "collapsed"
         },
         {
           "id": "ideconnect.fileHistory",
           "name": "AI Edit History",
-          "icon": "public/ideconnect-activitybar.svg"
+          "icon": "public/ideconnect-activitybar.svg",
+          "visibility": "collapsed"
         }
       ]
     },

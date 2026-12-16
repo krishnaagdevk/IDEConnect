@@ -1,3 +1,4 @@
+import { nodeFetch } from "../net/nodeFetch.js";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as fsSync from "node:fs";
@@ -61,7 +62,7 @@ export function computeHubConfigHash(
 
 async function probeHubHealth(port: number, hubSecret?: string): Promise<boolean> {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/healthz`, {
+    const res = await nodeFetch(`http://127.0.0.1:${port}/healthz`, {
       headers: hubSecret ? { "x-ideconnect-hub-secret": hubSecret } : undefined,
       signal: AbortSignal.timeout(1_500),
     });
@@ -90,7 +91,7 @@ export async function syncHubAuth(
   }
   const hubSecret = await getOrCreateHubSecret(dir);
   try {
-    const res = await fetch(`http://127.0.0.1:${reg.hub.port}/_hub/auth`, {
+    const res = await nodeFetch(`http://127.0.0.1:${reg.hub.port}/_hub/auth`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -172,24 +173,38 @@ export async function ensureHubRunning(options: EnsureHubOptions): Promise<HubCo
   const hubSecret = await getOrCreateHubSecret(baseDir);
   const existingReg = await readHubRegistry(baseDir);
   const configHash = computeHubConfigHash(options);
+  const needsPublic =
+    options.publicEnabled &&
+    (options.publicProvider === "cloudflare" || Boolean(options.ngrokAuthtoken?.trim()));
 
   if (existingReg.hub && isProcessAlive(existingReg.hub.pid)) {
     const healthy = await probeHubHealth(existingReg.hub.port, hubSecret);
     if (healthy) {
       if (!existingReg.hub.configHash || existingReg.hub.configHash === configHash) {
-        return {
-          port: existingReg.hub.port,
-          localBaseUrl: existingReg.hub.localBaseUrl,
-          publicUrl: existingReg.hub.publicUrl,
-          tunnelState: existingReg.hub.tunnelState,
-          hubSecret,
-        };
+        let reusable: HubProcessInfo | undefined = existingReg.hub;
+        if (needsPublic && !reusable.publicUrl) {
+          // Its tunnel is still connecting: wait for it rather than opening a second one,
+          // which collides on an ngrok static domain. A tunnel that gave up is replaced.
+          reusable =
+            reusable.tunnelState === "error"
+              ? undefined
+              : await waitForRunningHub(baseDir, true, 35_000).catch(() => undefined);
+        }
+        if (reusable) {
+          return {
+            port: reusable.port,
+            localBaseUrl: reusable.localBaseUrl,
+            publicUrl: reusable.publicUrl,
+            tunnelState: reusable.tunnelState,
+            hubSecret,
+          };
+        }
       }
-      // Config changed: ask the existing Hub to shut down, and make sure it is really gone before
+      // Config changed or tunnel is dead: ask the existing Hub to shut down, and make sure it is really gone before
       // spawning a new one (a new daemon exits silently if the old one still holds the lock).
       const oldPid = existingReg.hub.pid;
       try {
-        await fetch(`http://127.0.0.1:${existingReg.hub.port}/_hub/shutdown`, {
+        await nodeFetch(`http://127.0.0.1:${existingReg.hub.port}/_hub/shutdown`, {
           method: "POST",
           headers: { "x-ideconnect-hub-secret": hubSecret },
           signal: AbortSignal.timeout(2_000),
@@ -261,9 +276,6 @@ export async function ensureHubRunning(options: EnsureHubOptions): Promise<HubCo
   child.unref();
   fsSync.closeSync(logFd);
 
-  const needsPublic =
-    options.publicEnabled &&
-    (options.publicProvider === "cloudflare" || Boolean(options.ngrokAuthtoken?.trim()));
   const started = await waitForRunningHub(
     baseDir,
     needsPublic,
@@ -301,7 +313,7 @@ export async function registerWindowWithHub(
     namedTokenHashes?: string[];
   },
 ): Promise<{ publicUrl?: string; localBaseUrl: string }> {
-  const res = await fetch(`http://127.0.0.1:${hub.port}/_hub/register`, {
+  const res = await nodeFetch(`http://127.0.0.1:${hub.port}/_hub/register`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -330,7 +342,7 @@ export async function sendHubHeartbeat(
   },
 ): Promise<boolean> {
   try {
-    const res = await fetch(`http://127.0.0.1:${hub.port}/_hub/heartbeat`, {
+    const res = await nodeFetch(`http://127.0.0.1:${hub.port}/_hub/heartbeat`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -354,7 +366,7 @@ export async function setHubProjectExposure(
   slug: string,
   exposed: boolean,
 ): Promise<void> {
-  await fetch(`http://127.0.0.1:${hub.port}/_hub/expose`, {
+  await nodeFetch(`http://127.0.0.1:${hub.port}/_hub/expose`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -370,7 +382,7 @@ export async function unregisterWindowFromHub(
   slug: string,
   pid: number,
 ): Promise<void> {
-  await fetch(`http://127.0.0.1:${hub.port}/_hub/unregister`, {
+  await nodeFetch(`http://127.0.0.1:${hub.port}/_hub/unregister`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -382,7 +394,7 @@ export async function unregisterWindowFromHub(
 }
 
 export async function notifyHubWindowFocus(hub: HubConnectionInfo, slug: string): Promise<void> {
-  await fetch(`http://127.0.0.1:${hub.port}/_hub/focus`, {
+  await nodeFetch(`http://127.0.0.1:${hub.port}/_hub/focus`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

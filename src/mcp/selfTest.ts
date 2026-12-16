@@ -1,3 +1,4 @@
+import { nodeFetch } from "../net/nodeFetch.js";
 export interface SelfTestProbeResult {
   ok: boolean;
   toolCount?: number;
@@ -34,7 +35,7 @@ export async function probeMcpEndpoint(
 ): Promise<SelfTestProbeResult> {
   const started = Date.now();
   try {
-    const initRes = await fetch(url, {
+    const initRes = await nodeFetch(url, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -62,7 +63,7 @@ export async function probeMcpEndpoint(
       listHeaders["mcp-session-id"] = sessionId;
     }
 
-    const listRes = await fetch(url, {
+    const listRes = await nodeFetch(url, {
       method: "POST",
       headers: listHeaders,
       body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
@@ -97,7 +98,7 @@ export async function probeMcpEndpoint(
       tools[0]?.name ??
       "start_session";
 
-    const toolRes = await fetch(url, {
+    const toolRes = await nodeFetch(url, {
       method: "POST",
       headers: listHeaders,
       body: JSON.stringify({
