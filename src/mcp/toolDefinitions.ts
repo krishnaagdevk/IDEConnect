@@ -666,6 +666,7 @@ const LITE_PROFILE_TOOLS = new Set([
   "run_checks",
   "apply_and_verify",
   "get_repo_map",
+  "lsp_document_symbols",
   "git_status",
   "git_diff",
   "create_checkpoint",

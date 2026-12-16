@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { DEFAULT_MODELS } from "../modelInfo.js";
 import { adaptSchemaForGemini } from "../schemaAdapters.js";
+import { fetchOrProviderError, iterateLines, parseRetryAfterMs } from "./http.js";
 import {
   ProviderError,
   type LlmMessage,
@@ -12,7 +14,18 @@ export interface GeminiProviderOptions {
   apiKey: string;
   model?: string;
   baseUrl?: string;
+  /** Sent as maxOutputTokens when set. */
+  maxOutputTokens?: number;
 }
+
+/** Gemini 3 and later reject a function call in history that has no thought signature. */
+export function requiresThoughtSignature(model: string): boolean {
+  const major = /^gemini-(\d+)/i.exec(model)?.[1];
+  return major !== undefined && Number(major) >= 3;
+}
+
+/** Documented escape hatch for calls the model did not produce (another provider, old chats). */
+const SKIP_SIGNATURE_VALIDATION = "skip_thought_signature_validator";
 
 export function parseGeminiRetryDelayMs(errorBody: string): number | undefined {
   const m = errorBody.match(/"retryDelay"\s*:\s*"([\d.]+)s"/i);
@@ -22,7 +35,10 @@ export function parseGeminiRetryDelayMs(errorBody: string): number | undefined {
   return undefined;
 }
 
-export function mapMessagesToGemini(messages: LlmMessage[]): {
+export function mapMessagesToGemini(
+  messages: LlmMessage[],
+  options: { needsSignature?: boolean } = {},
+): {
   systemInstruction?: { parts: Array<{ text: string }> };
   contents: Array<{ role: "user" | "model"; parts: Array<Record<string, unknown>> }>;
 } {
@@ -45,28 +61,35 @@ export function mapMessagesToGemini(messages: LlmMessage[]): {
       if (msg.content) {
         parts.push({ text: msg.content });
       }
-      if (msg.toolCalls) {
-        for (const tc of msg.toolCalls) {
-          parts.push({ functionCall: { name: tc.name, args: tc.arguments } });
-        }
-      }
+      msg.toolCalls?.forEach((tc, i) => {
+        // Only the first call of a parallel batch carries a signature.
+        const signature =
+          tc.thoughtSignature ??
+          (options.needsSignature && i === 0 ? SKIP_SIGNATURE_VALIDATION : undefined);
+        parts.push({
+          functionCall: { name: tc.name, args: tc.arguments },
+          ...(signature ? { thoughtSignature: signature } : {}),
+        });
+      });
       if (parts.length > 0) {
         contents.push({ role: "model", parts });
       }
       continue;
     }
     if (msg.role === "tool") {
-      contents.push({
-        role: "user",
-        parts: [
-          {
-            functionResponse: {
-              name: msg.toolName ?? "tool",
-              response: { result: msg.content },
-            },
-          },
-        ],
-      });
+      const part = {
+        functionResponse: {
+          name: msg.toolName ?? "tool",
+          response: { result: msg.content },
+        },
+      };
+      // All answers to one batch of calls must share a single turn.
+      const last = contents.at(-1);
+      if (last?.role === "user" && last.parts.every((p) => "functionResponse" in p)) {
+        last.parts.push(part);
+      } else {
+        contents.push({ role: "user", parts: [part] });
+      }
     }
   }
 
@@ -97,6 +120,7 @@ export async function* parseGeminiSseLines(
           parts?: Array<{
             text?: string;
             functionCall?: { name: string; args?: Record<string, unknown> };
+            thoughtSignature?: string;
           }>;
         };
         finishReason?: string;
@@ -118,6 +142,7 @@ export async function* parseGeminiSseLines(
             id: randomUUID(),
             name: part.functionCall.name,
             arguments: part.functionCall.args ?? {},
+            ...(part.thoughtSignature ? { thoughtSignature: part.thoughtSignature } : {}),
           },
         };
       }
@@ -152,38 +177,13 @@ export async function* parseGeminiSseLines(
   yield { type: "done", finishReason: sawToolCall ? "tool_calls" : "stop" };
 }
 
-async function* iterateStreamLines(body: ReadableStream<Uint8Array>): AsyncIterable<string> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buf = "";
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) {
-        break;
-      }
-      buf += decoder.decode(value, { stream: true });
-      const parts = buf.split(/\r?\n/);
-      buf = parts.pop() ?? "";
-      for (const p of parts) {
-        yield p;
-      }
-    }
-    if (buf) {
-      yield buf;
-    }
-  } finally {
-    reader.releaseLock();
-  }
-}
-
 export class GeminiProvider implements LlmProvider {
   readonly id = "gemini" as const;
   private readonly model: string;
   private readonly baseUrl: string;
 
   constructor(private readonly options: GeminiProviderOptions) {
-    this.model = options.model?.trim() || "gemini-2.5-flash";
+    this.model = options.model?.trim() || DEFAULT_MODELS.gemini;
     this.baseUrl = options.baseUrl?.trim() || "https://generativelanguage.googleapis.com/v1beta";
   }
 
@@ -192,9 +192,12 @@ export class GeminiProvider implements LlmProvider {
     tools: LlmToolSpec[],
     options: { signal: AbortSignal; maxTokens?: number },
   ): AsyncIterable<LlmStreamChunk> {
-    const mapped = mapMessagesToGemini(messages);
+    const mapped = mapMessagesToGemini(messages, {
+      needsSignature: requiresThoughtSignature(this.model),
+    });
     const url = `${this.baseUrl}/models/${encodeURIComponent(this.model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(this.options.apiKey)}`;
 
+    const limit = options.maxTokens ?? this.options.maxOutputTokens;
     const body: Record<string, unknown> = {
       ...mapped,
       ...(tools.length > 0
@@ -210,10 +213,10 @@ export class GeminiProvider implements LlmProvider {
             ],
           }
         : {}),
-      ...(options.maxTokens ? { generationConfig: { maxOutputTokens: options.maxTokens } } : {}),
+      ...(limit ? { generationConfig: { maxOutputTokens: limit } } : {}),
     };
 
-    const res = await fetch(url, {
+    const res = await fetchOrProviderError("Gemini API", url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -223,7 +226,8 @@ export class GeminiProvider implements LlmProvider {
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
       const retryable = res.status === 429 || res.status === 503 || res.status >= 500;
-      const retryAfterMs = parseGeminiRetryDelayMs(errText);
+      const retryAfterMs =
+        parseGeminiRetryDelayMs(errText) ?? parseRetryAfterMs(res.headers.get("retry-after"));
       throw new ProviderError(
         `Gemini API error (${res.status}): ${errText.slice(0, 300)}`,
         retryable,
@@ -236,6 +240,6 @@ export class GeminiProvider implements LlmProvider {
       throw new ProviderError("Gemini API returned empty stream body", true);
     }
 
-    yield* parseGeminiSseLines(iterateStreamLines(res.body));
+    yield* parseGeminiSseLines(iterateLines("Gemini API", res.body, options.signal));
   }
 }

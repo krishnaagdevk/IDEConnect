@@ -215,7 +215,7 @@ describe("MCP server safety smoke tests", () => {
     assert.equal(await status(), 200);
   });
 
-  it("serves exactly 17 tools under 17,000 bytes on /mcp/lite with checkpoints", async () => {
+  it("serves 18 tools under 17,000 bytes on /mcp/lite with checkpoints and lsp_document_symbols", async () => {
     harness = await McpTestHarness.create({ toolProfile: "core" });
     const res = await fetch(`http://127.0.0.1:${harness.port}/mcp/lite`, {
       method: "POST",
@@ -230,8 +230,9 @@ describe("MCP server safety smoke tests", () => {
     const raw = await res.text();
     const payload = JSON.parse(raw) as { result: { tools: Array<{ name: string }> } };
     const names = payload.result.tools.map((t) => t.name);
-    assert.equal(names.length, 17);
+    assert.equal(names.length, 18);
     assert.ok(names.includes("get_repo_map"));
+    assert.ok(names.includes("lsp_document_symbols"));
     assert.ok(names.includes("apply_and_verify"));
     assert.ok(names.includes("create_checkpoint"));
     assert.ok(names.includes("restore_checkpoint"));
@@ -512,7 +513,7 @@ describe("Token scope and identity through the Hub", () => {
     const tok = await auth.createNamedToken("Lite", { scope: "full" });
     await auth.updateNamedToken(tok.id, { profile: "lite" });
     const hub = await post(tok.token, "tools/list", {}, viaHub);
-    assert.equal(hub.payload.result.tools.length, 17);
+    assert.equal(hub.payload.result.tools.length, 18);
   });
 
   // Covers the identity cache (token id + User-Agent) and the token-name fallback. Two tokens

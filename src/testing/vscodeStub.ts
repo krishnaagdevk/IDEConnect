@@ -247,6 +247,10 @@ export const workspace = {
         const fullKey = section ? `${section}.${key}` : key;
         return configValues.has(fullKey);
       },
+      inspect<T>(key: string): { globalValue?: T } | undefined {
+        const fullKey = section ? `${section}.${key}` : key;
+        return configValues.has(fullKey) ? { globalValue: configValues.get(fullKey) as T } : {};
+      },
       async update(key: string, value: unknown): Promise<void> {
         const fullKey = section ? `${section}.${key}` : key;
         if (value === undefined) {

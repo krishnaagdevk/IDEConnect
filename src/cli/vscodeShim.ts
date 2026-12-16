@@ -216,6 +216,37 @@ export const DiagnosticSeverity = {
   Hint: 3,
 } as const;
 
+export const SymbolKind: Record<number, string> & Record<string, number | string> = {
+  0: "File",
+  1: "Module",
+  2: "Namespace",
+  3: "Package",
+  4: "Class",
+  5: "Method",
+  6: "Property",
+  7: "Field",
+  8: "Constructor",
+  9: "Enum",
+  10: "Interface",
+  11: "Function",
+  12: "Variable",
+  13: "Constant",
+  File: 0,
+  Module: 1,
+  Namespace: 2,
+  Package: 3,
+  Class: 4,
+  Method: 5,
+  Property: 6,
+  Field: 7,
+  Constructor: 8,
+  Enum: 9,
+  Interface: 10,
+  Function: 11,
+  Variable: 12,
+  Constant: 13,
+};
+
 export const ExtensionMode = {
   Production: 1,
   Development: 2,
@@ -284,7 +315,7 @@ export const workspace = {
     return { dispose() {} };
   },
   async applyEdit(): Promise<boolean> {
-    return true;
+    return false;
   },
 };
 

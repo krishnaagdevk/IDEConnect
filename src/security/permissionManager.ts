@@ -104,6 +104,12 @@ export class PermissionManager {
     private readonly getPrincipalKey?: () => string,
     private readonly allowedLocalPorts: Set<string> = new Set<string>(),
     private readonly trustedProcessInputIds: Set<string> = new Set<string>(),
+    private readonly customPrompt?: (req: {
+      operation: string;
+      target: string;
+      message: string;
+      items: string[];
+    }) => Promise<string | undefined>,
   ) {}
 
   private principalKey(): string {
@@ -1045,11 +1051,9 @@ export class PermissionManager {
       : `${message}\n\n(You can also approve or deny in the IDEConnect sidebar.)`;
 
     let settled = false;
-    const promptPromise = vscode.window.showWarningMessage(
-      promptMessage,
-      { modal: effectiveModal },
-      ...items,
-    );
+    const promptPromise = this.customPrompt
+      ? this.customPrompt({ operation, target, message: promptMessage, items })
+      : vscode.window.showWarningMessage(promptMessage, { modal: effectiveModal }, ...items);
     void promptPromise.then(
       (lateChoice) => {
         if (settled && lateChoice !== undefined) {

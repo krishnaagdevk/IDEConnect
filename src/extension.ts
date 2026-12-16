@@ -494,15 +494,11 @@ async function ensureBoot(context: vscode.ExtensionContext): Promise<void> {
       { AppServices },
       { ConnectionService },
       { FileHistoryController },
-      { AgentChatWebviewProvider },
-      { Logger },
     ] = await Promise.all([
       import("./security/permissionManager.js"),
       import("./core/appServices.js"),
       import("./connectionService.js"),
       import("./history/ui/fileHistoryController.js"),
-      import("./agent/ui/chatWebviewProvider.js"),
-      import("./logger.js"),
     ]);
 
     registerDiffContentProvider(context);
@@ -517,14 +513,6 @@ async function ensureBoot(context: vscode.ExtensionContext): Promise<void> {
     context.subscriptions.push(usageStatus);
     fileHistoryController = new FileHistoryController(context, appServices);
     context.subscriptions.push(fileHistoryController);
-    const agentChatProvider = new AgentChatWebviewProvider(
-      context,
-      appServices,
-      new Logger("IDEConnect Agent"),
-    );
-    context.subscriptions.push(
-      vscode.window.registerWebviewViewProvider("ideconnect.agentChat", agentChatProvider),
-    );
     connectionService = new ConnectionService(context, appServices, statusBar, panel);
     panel.bindContext(context, connectionService);
     void connectionService.maybeShowAutonomyNotice().catch(() => undefined);

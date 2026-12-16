@@ -582,6 +582,10 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
         await this.connectionService.copyHandoffPrompt();
         break;
 
+      case "continueInAnotherChat":
+        await this.connectionService.continueInAnotherChat();
+        break;
+
       case "pauseChat":
       case "resumeChat":
       case "stopChat": {
@@ -752,11 +756,6 @@ export class ConnectorPanel implements vscode.WebviewViewProvider {
           vscode.window.showWarningMessage(err instanceof Error ? err.message : String(err));
         }
         await this.renderHtml();
-        break;
-      }
-
-      case "continueInAnotherChat": {
-        await vscode.commands.executeCommand("ideconnect.copyHandoffPrompt");
         break;
       }
 
@@ -1874,6 +1873,7 @@ ${CONNECTOR_PANEL_CSS}
           </p>
           <div class="btn-grid-2x2">
             <button class="primary" data-action="copyHandoffPrompt">Copy Handoff</button>
+            <button class="secondary" data-action="continueInAnotherChat" title="Copy handoff prompt and open Claude, ChatGPT, Gemini, Grok, or Kimi">Continue in another chat…</button>
             <button class="secondary" data-action="openContext">Edit Context</button>
           </div>
         </div>

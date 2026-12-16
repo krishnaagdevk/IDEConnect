@@ -7,7 +7,7 @@ import { FakeLlmProvider } from "../agent/providers/fake.js";
 import { resetVscodeTestState, scriptPromptAnswers, setTestConfig } from "../testing/vscodeStub.js";
 import { exitCodeForReason, parseCliArgs, resolveCliApiKey } from "./args.js";
 import { runCli } from "./runner.js";
-import { createPromptHandler } from "./vscodeShim.js";
+import { SymbolKind, createPromptHandler, workspace as shimWorkspace } from "./vscodeShim.js";
 
 describe("CLI args and key resolution", () => {
   it("parses flags and task text, and rejects --api-key", () => {
@@ -37,6 +37,11 @@ describe("CLI args and key resolution", () => {
     assert.equal(parsed.task, "fix the test");
 
     assert.throws(() => parseCliArgs(["--api-key", "secret", "hi"]), /environment/i);
+
+    const cont = parseCliArgs(["--allow-checks", "--continue", "next step"]);
+    assert.equal(cont.allowChecks, true);
+    assert.equal(cont.continueLast, true);
+    assert.equal(cont.task, "next step");
   });
 
   it("refuses to start without an env API key (except openai-compatible with --base-url)", () => {
@@ -54,6 +59,11 @@ describe("CLI args and key resolution", () => {
     assert.equal(exitCodeForReason("stuck"), 1);
     assert.equal(exitCodeForReason("repair_limit"), 1);
     assert.equal(exitCodeForReason("aborted"), 1);
+  });
+
+  it("shim exports SymbolKind and applyEdit returns false", async () => {
+    assert.equal(typeof SymbolKind.Function, "number");
+    assert.equal(await shimWorkspace.applyEdit(), false);
   });
 });
 
@@ -155,6 +165,83 @@ describe("CLI end-to-end runner", () => {
     } finally {
       resetVscodeTestState();
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("trusts detected check scripts with --allow-checks and resumes history with --continue", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ideconnect-cli-cont-"));
+    const sessionDir = fs.mkdtempSync(path.join(os.tmpdir(), "ideconnect-cli-sess-"));
+    try {
+      resetVscodeTestState();
+      fs.writeFileSync(
+        path.join(dir, "package.json"),
+        JSON.stringify({ name: "tmp", scripts: { test: 'node -e "process.exit(0)"' } }),
+        "utf8",
+      );
+      const p1 = new FakeLlmProvider([
+        [
+          { type: "text", delta: "First reply" },
+          { type: "done", finishReason: "stop" },
+        ],
+      ]);
+      const code1 = await runCli(
+        {
+          provider: "openai-compatible",
+          baseUrl: "http://localhost:11434/v1",
+          cwd: dir,
+          plan: false,
+          yes: false,
+          allowChecks: true,
+          continueLast: false,
+          maxIterations: 5,
+          json: false,
+          task: "Step one",
+        },
+        {
+          providerOverride: p1,
+          env: {},
+          isTTY: false,
+          sessionDir,
+          writeOut: () => {},
+          writeErr: () => {},
+        },
+      );
+      assert.equal(code1, 0);
+
+      const p2 = new FakeLlmProvider([
+        [
+          { type: "text", delta: "Second reply" },
+          { type: "done", finishReason: "stop" },
+        ],
+      ]);
+      const code2 = await runCli(
+        {
+          provider: "openai-compatible",
+          baseUrl: "http://localhost:11434/v1",
+          cwd: dir,
+          plan: false,
+          yes: false,
+          allowChecks: true,
+          continueLast: true,
+          maxIterations: 5,
+          json: false,
+          task: "Step two",
+        },
+        {
+          providerOverride: p2,
+          env: {},
+          isTTY: false,
+          sessionDir,
+          writeOut: () => {},
+          writeErr: () => {},
+        },
+      );
+      assert.equal(code2, 0);
+      assert.ok(p2.recordedMessages[0].some((m) => m.content === "Step one"));
+    } finally {
+      resetVscodeTestState();
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(sessionDir, { recursive: true, force: true });
     }
   });
 });

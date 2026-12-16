@@ -41,6 +41,7 @@ import { isSensitivePath, normalizeRelativePath } from "../security/sensitivePat
 import type { ToolHandlersContext } from "./tools.js";
 import { runTool, okJson, gitForRoot, setAuditCallMeta } from "./tools.js";
 import { getToolAnnotations } from "./toolDefinitions.js";
+import { clearChatEdits } from "./unverifiedEdits.js";
 
 export function registerExecutionTools(server: McpServer, ctx: ToolHandlersContext): void {
   registerRunCommand(server, ctx);
@@ -577,6 +578,9 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
           lastFailedByRoot.delete(failedKey(ctx));
         }
         ctx.services.context.recordCheckResult(outcome.success);
+        if (outcome.success) {
+          clearChatEdits(ctx.getChatId?.() ?? ctx.getClientKey?.() ?? "default");
+        }
         const limitChars = clampMaxChars(max_chars, DEFAULT_COMMAND_MAX_CHARS);
         const totalOut = outcome.stdout.length + outcome.stderr.length;
         let outStdout = outcome.stdout;
@@ -705,6 +709,9 @@ function registerRunTests(server: McpServer, ctx: ToolHandlersContext): void {
         });
         if (res.status === "passed" || res.status === "failed") {
           ctx.services.context.recordCheckResult(res.status === "passed");
+          if (res.status === "passed") {
+            clearChatEdits(ctx.getChatId?.() ?? ctx.getClientKey?.() ?? "default");
+          }
         }
         return okJson(res);
       });

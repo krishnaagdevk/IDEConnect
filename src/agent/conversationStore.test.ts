@@ -1,6 +1,15 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildSnapshot, parseSnapshot } from "./conversationStore.js";
+import {
+  buildSnapshot,
+  deleteConversation,
+  migrateLegacyConversation,
+  parseConversationList,
+  parseSnapshot,
+  renameConversation,
+  upsertConversation,
+  type StoredConversation,
+} from "./conversationStore.js";
 import { ChatViewStateController } from "./ui/chatViewController.js";
 import type { LlmMessage } from "./types.js";
 
@@ -119,5 +128,37 @@ describe("ChatViewStateController restore", () => {
 
     ctrl.restore(buildSnapshot({ turns: [], history: [], totalUsage: snap.totalUsage }));
     assert.equal(ctrl.history.length, 2);
+  });
+});
+
+describe("conversation list management", () => {
+  it("migrates legacy single conversation, caps list at 30, and supports rename and delete", () => {
+    const legacy = buildSnapshot({
+      turns: [turn("Fix the login bug")],
+      history: [{ role: "user", content: "Fix the login bug" }],
+      totalUsage: { inputTokens: 1, outputTokens: 1 },
+    });
+    const migrated = migrateLegacyConversation(legacy, undefined);
+    assert.equal(migrated.length, 1);
+    assert.match(migrated[0].title, /Fix the login bug/);
+
+    let list: StoredConversation[] = [];
+    for (let i = 0; i < 35; i++) {
+      list = upsertConversation(list, {
+        id: `c-${i}`,
+        title: `Chat ${i}`,
+        updatedAt: 1000 + i,
+        snapshot: legacy,
+      });
+    }
+    assert.equal(list.length, 30);
+    assert.equal(list[0].id, "c-34");
+
+    list = renameConversation(list, "c-34", "Renamed chat");
+    assert.equal(list[0].title, "Renamed chat");
+
+    list = deleteConversation(list, "c-34");
+    assert.equal(list.length, 29);
+    assert.equal(parseConversationList(JSON.parse(JSON.stringify(list))).length, 29);
   });
 });

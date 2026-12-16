@@ -1,3 +1,5 @@
+import { DEFAULT_MODELS } from "../modelInfo.js";
+import { fetchOrProviderError, iterateLines, parseRetryAfterMs } from "./http.js";
 import {
   ProviderError,
   type LlmMessage,
@@ -10,13 +12,18 @@ export interface AnthropicProviderOptions {
   apiKey: string;
   model?: string;
   baseUrl?: string;
+  /** Output limit per reply. Anthropic requires one; 16k leaves room for large file edits. */
+  maxOutputTokens?: number;
 }
+
+const RETRYABLE_STREAM_ERRORS = new Set(["overloaded_error", "api_error", "rate_limit_error"]);
 
 export async function* parseAnthropicSseLines(
   lines: AsyncIterable<string>,
 ): AsyncIterable<LlmStreamChunk> {
   let currentTool: { id: string; name: string; jsonBuf: string } | undefined;
   let sawTool = false;
+  let hitMaxTokens = false;
 
   for await (const rawLine of lines) {
     const line = rawLine.trim();
@@ -29,12 +36,36 @@ export async function* parseAnthropicSseLines(
     }
     const ev = JSON.parse(payload) as {
       type?: string;
+      message?: {
+        usage?: {
+          input_tokens?: number;
+          cache_creation_input_tokens?: number;
+          cache_read_input_tokens?: number;
+        };
+      };
+      error?: { type?: string; message?: string };
       content_block?: { type?: string; id?: string; name?: string };
       delta?: { type?: string; text?: string; partial_json?: string; stop_reason?: string };
-      usage?: { input_tokens?: number; output_tokens?: number };
+      usage?: { output_tokens?: number };
     };
 
-    if (ev.type === "content_block_start" && ev.content_block?.type === "tool_use") {
+    if (ev.type === "error") {
+      const kind = ev.error?.type ?? "error";
+      throw new ProviderError(
+        `Anthropic stream error (${kind}): ${ev.error?.message ?? "unknown"}`,
+        RETRYABLE_STREAM_ERRORS.has(kind),
+      );
+    } else if (ev.type === "message_start") {
+      // Input tokens arrive here only; message_delta repeats just the running output count.
+      const u = ev.message?.usage;
+      const input =
+        (u?.input_tokens ?? 0) +
+        (u?.cache_creation_input_tokens ?? 0) +
+        (u?.cache_read_input_tokens ?? 0);
+      if (input > 0) {
+        yield { type: "usage", usage: { inputTokens: input, outputTokens: 0 } };
+      }
+    } else if (ev.type === "content_block_start" && ev.content_block?.type === "tool_use") {
       currentTool = {
         id: ev.content_block.id ?? "tool_1",
         name: ev.content_block.name ?? "",
@@ -48,47 +79,40 @@ export async function* parseAnthropicSseLines(
       }
     } else if (ev.type === "content_block_stop" && currentTool) {
       sawTool = true;
-      const args = currentTool.jsonBuf.trim()
-        ? (JSON.parse(currentTool.jsonBuf) as Record<string, unknown>)
-        : {};
+      let args: Record<string, unknown> = {};
+      let invalidArguments: string | undefined;
+      if (currentTool.jsonBuf.trim()) {
+        try {
+          args = JSON.parse(currentTool.jsonBuf) as Record<string, unknown>;
+        } catch (err) {
+          invalidArguments = `not valid JSON (${err instanceof Error ? err.message : String(err)})`;
+        }
+      }
       yield {
         type: "tool_call",
-        call: { id: currentTool.id, name: currentTool.name, arguments: args },
-      };
-      currentTool = undefined;
-    } else if (ev.type === "message_delta" && ev.usage) {
-      yield {
-        type: "usage",
-        usage: {
-          inputTokens: ev.usage.input_tokens ?? 0,
-          outputTokens: ev.usage.output_tokens ?? 0,
+        call: {
+          id: currentTool.id,
+          name: currentTool.name,
+          arguments: args,
+          ...(invalidArguments ? { invalidArguments } : {}),
         },
       };
+      currentTool = undefined;
+    } else if (ev.type === "message_delta") {
+      if (ev.delta?.stop_reason === "max_tokens") {
+        hitMaxTokens = true;
+      }
+      if (ev.usage?.output_tokens) {
+        yield { type: "usage", usage: { inputTokens: 0, outputTokens: ev.usage.output_tokens } };
+      }
     } else if (ev.type === "message_stop") {
-      yield { type: "done", finishReason: sawTool ? "tool_calls" : "stop" };
-      return;
+      break;
     }
   }
-  yield { type: "done", finishReason: sawTool ? "tool_calls" : "stop" };
-}
-
-async function* iterateLines(body: ReadableStream<Uint8Array>): AsyncIterable<string> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buf = "";
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
-      const parts = buf.split(/\r?\n/);
-      buf = parts.pop() ?? "";
-      for (const p of parts) yield p;
-    }
-    if (buf) yield buf;
-  } finally {
-    reader.releaseLock();
-  }
+  yield {
+    type: "done",
+    finishReason: sawTool ? "tool_calls" : hitMaxTokens ? "length" : "stop",
+  };
 }
 
 export class AnthropicProvider implements LlmProvider {
@@ -97,7 +121,7 @@ export class AnthropicProvider implements LlmProvider {
   private readonly baseUrl: string;
 
   constructor(private readonly options: AnthropicProviderOptions) {
-    this.model = options.model?.trim() || "claude-3-5-sonnet-latest";
+    this.model = options.model?.trim() || DEFAULT_MODELS.claude;
     this.baseUrl = (options.baseUrl?.trim() || "https://api.anthropic.com/v1").replace(/\/$/, "");
   }
 
@@ -131,7 +155,7 @@ export class AnthropicProvider implements LlmProvider {
         return { role: m.role, content: m.content };
       });
 
-    const res = await fetch(`${this.baseUrl}/messages`, {
+    const res = await fetchOrProviderError("Anthropic API", `${this.baseUrl}/messages`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -140,16 +164,21 @@ export class AnthropicProvider implements LlmProvider {
       },
       body: JSON.stringify({
         model: this.model,
-        max_tokens: options.maxTokens ?? 4096,
+        max_tokens: options.maxTokens ?? this.options.maxOutputTokens ?? 16_384,
         stream: true,
-        ...(systemText ? { system: systemText } : {}),
+        ...(systemText
+          ? {
+              system: [{ type: "text", text: systemText, cache_control: { type: "ephemeral" } }],
+            }
+          : {}),
         messages: mapped,
         ...(tools.length > 0
           ? {
-              tools: tools.map((t) => ({
+              tools: tools.map((t, i) => ({
                 name: t.name,
                 description: t.description,
                 input_schema: t.inputSchema,
+                ...(i === tools.length - 1 ? { cache_control: { type: "ephemeral" } } : {}),
               })),
             }
           : {}),
@@ -162,7 +191,7 @@ export class AnthropicProvider implements LlmProvider {
       throw new ProviderError(
         `Anthropic API error (${res.status}): ${errText.slice(0, 300)}`,
         res.status === 429 || res.status >= 500,
-        undefined,
+        parseRetryAfterMs(res.headers.get("retry-after")),
         res.status,
       );
     }
@@ -171,6 +200,6 @@ export class AnthropicProvider implements LlmProvider {
       throw new ProviderError("Empty stream body from Anthropic API", true);
     }
 
-    yield* parseAnthropicSseLines(iterateLines(res.body));
+    yield* parseAnthropicSseLines(iterateLines("Anthropic API", res.body, options.signal));
   }
 }

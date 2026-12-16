@@ -1,11 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { MCP_TOOL_DEFINITIONS } from "../mcp/toolDefinitions.js";
-import { PLAN_ALLOWED_TOOLS, runAgent } from "./agentLoop.js";
-import { buildAgentSystemPrompt } from "./systemPrompt.js";
+import { PLAN_ALLOWED_TOOLS, runAgent, type AgentEvent } from "./agentLoop.js";
+import { contextWindowFor } from "./modelInfo.js";
 import { FakeLlmProvider } from "./providers/fake.js";
+import { fetchOrProviderError } from "./providers/http.js";
+import { buildAgentSystemPrompt } from "./systemPrompt.js";
 import type { AgentToolExecutor } from "./toolBridge.js";
-import type { LlmMessage, LlmStreamChunk } from "./types.js";
+import { ProviderError, type LlmMessage, type LlmStreamChunk } from "./types.js";
 
 function callTurn(...calls: Array<[string, string]>): LlmStreamChunk[] {
   return [
@@ -446,6 +448,7 @@ describe("runAgent", () => {
   it("plan mode allowlist names all exist in MCP_TOOL_DEFINITIONS", () => {
     const defined = new Set(MCP_TOOL_DEFINITIONS.map((t) => t.name));
     defined.add("agent_todos");
+    defined.add("ask_user");
     for (const name of PLAN_ALLOWED_TOOLS) {
       assert.ok(defined.has(name), `Unknown tool in PLAN_ALLOWED_TOOLS: ${name}`);
     }
@@ -566,5 +569,363 @@ describe("runAgent", () => {
       history: shortHistory,
     });
     assert.equal(p2.recordedMessages.length, 1);
+  });
+
+  it("handles invalidArguments tool calls as repairs and emits text_reset on retry", async () => {
+    const events: AgentEvent[] = [];
+    const provider = new FakeLlmProvider([
+      [
+        { type: "text", delta: "Recovered" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const origStream = provider.streamChat.bind(provider);
+    let callIdx = 0;
+    provider.streamChat = async function* (msgs, tools, opts) {
+      callIdx++;
+      if (callIdx === 1) {
+        yield { type: "text", delta: "partial " };
+        throw new ProviderError("overloaded", true, 1);
+      }
+      if (callIdx === 2) {
+        yield {
+          type: "tool_call",
+          call: { id: "c1", name: "edit_file", arguments: {}, invalidArguments: "not valid JSON" },
+        };
+        yield { type: "done", finishReason: "tool_calls" };
+        return;
+      }
+      yield* origStream(msgs, tools, opts);
+    };
+    const history: LlmMessage[] = [];
+    const res = await runAgent({
+      provider,
+      tools: makeFakeTools({}),
+      task: "Edit",
+      signal: new AbortController().signal,
+      history,
+      onEvent: (ev) => events.push(ev),
+    });
+    assert.equal(res.reason, "stop");
+    assert.ok(events.some((e) => e.type === "text_reset" && e.discarded === 8));
+    assert.match(
+      history.find((m) => m.role === "tool")?.content ?? "",
+      /cut off by the length limit/,
+    );
+  });
+
+  it("wraps fetch network errors as retryable ProviderError and resolves per-model context windows", async () => {
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () => {
+        throw new TypeError("fetch failed");
+      }) as typeof fetch;
+      await assert.rejects(
+        fetchOrProviderError("Test", "https://example.com", { method: "GET" }),
+        (err: unknown) => err instanceof ProviderError && err.retryable === true,
+      );
+
+      const ac = new AbortController();
+      ac.abort();
+      globalThis.fetch = (async () => {
+        throw new DOMException("Aborted", "AbortError");
+      }) as typeof fetch;
+      await assert.rejects(
+        fetchOrProviderError("Test", "https://example.com", { signal: ac.signal }),
+        (err: unknown) => !(err instanceof ProviderError),
+      );
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    assert.equal(contextWindowFor({ model: "moonshot-v1-8k" }), 8_000);
+    assert.equal(contextWindowFor({ model: "claude-sonnet-5-5" }), 200_000);
+    assert.equal(contextWindowFor({ model: "moonshot-v1-8k", explicit: 16_000 }), 16_000);
+  });
+
+  it("requires full run_checks when no prior failure, and requires failed check to pass after failure", async () => {
+    // Partial check (which: ["lint"]) without prior failure does not mark verified
+    const p1 = new FakeLlmProvider([
+      [
+        { type: "tool_call", call: { id: "1", name: "edit_file", arguments: { path: "a.ts" } } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        {
+          type: "tool_call",
+          call: { id: "2", name: "run_checks", arguments: { which: ["lint"] } },
+        },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "text", delta: "s1" },
+        { type: "done", finishReason: "stop" },
+      ],
+      [
+        { type: "text", delta: "s2" },
+        { type: "done", finishReason: "stop" },
+      ],
+      [
+        { type: "text", delta: "s3" },
+        { type: "done", finishReason: "stop" },
+      ],
+      [
+        { type: "text", delta: "s4" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const r1 = await runAgent({
+      provider: p1,
+      tools: makeFakeTools({
+        run_checks: () => ({
+          text: JSON.stringify({
+            status: "passed",
+            allPassed: true,
+            stages: [{ name: "lint", status: "passed" }],
+          }),
+          isError: false,
+        }),
+      }),
+      task: "Partial check",
+      signal: new AbortController().signal,
+    });
+    assert.equal(r1.reason, "unverified");
+
+    // After a failure in "test", passing which: ["test"] marks verified
+    let checkNum = 0;
+    const p2 = new FakeLlmProvider([
+      [
+        { type: "tool_call", call: { id: "1", name: "edit_file", arguments: { path: "a.ts" } } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "tool_call", call: { id: "2", name: "run_checks", arguments: {} } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        {
+          type: "tool_call",
+          call: { id: "3", name: "run_checks", arguments: { which: ["test"] } },
+        },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "text", delta: "Done" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const r2 = await runAgent({
+      provider: p2,
+      tools: makeFakeTools({
+        run_checks: () => {
+          checkNum++;
+          return checkNum === 1
+            ? {
+                text: JSON.stringify({
+                  status: "failed",
+                  allPassed: false,
+                  stages: [{ name: "test", status: "failed" }],
+                }),
+                isError: false,
+              }
+            : {
+                text: JSON.stringify({
+                  status: "passed",
+                  allPassed: true,
+                  stages: [{ name: "test", status: "passed" }],
+                }),
+                isError: false,
+              };
+        },
+      }),
+      task: "Fix failed check",
+      signal: new AbortController().signal,
+    });
+    assert.equal(r2.reason, "stop");
+  });
+
+  it("ends with checks_denied when user denies run_checks, and skips verification for docs-only edits", async () => {
+    const pDenied = new FakeLlmProvider([
+      [
+        { type: "tool_call", call: { id: "1", name: "edit_file", arguments: { path: "a.ts" } } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "tool_call", call: { id: "2", name: "run_checks", arguments: {} } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+    ]);
+    const rDenied = await runAgent({
+      provider: pDenied,
+      tools: makeFakeTools({
+        run_checks: () => ({
+          text: "USER_PERMISSION_DENIED: Check script execution denied by the user.",
+          isError: true,
+        }),
+      }),
+      task: "Denied checks",
+      signal: new AbortController().signal,
+    });
+    assert.equal(rDenied.reason, "checks_denied");
+
+    const pDocs = new FakeLlmProvider([
+      [
+        {
+          type: "tool_call",
+          call: { id: "1", name: "edit_file", arguments: { path: "README.md" } },
+        },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "text", delta: "Updated docs" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const rDocs = await runAgent({
+      provider: pDocs,
+      tools: makeFakeTools({}),
+      task: "Docs only",
+      signal: new AbortController().signal,
+    });
+    assert.equal(rDocs.reason, "stop");
+  });
+
+  it("triggers verification when run_command changes git status", async () => {
+    let gitCalls = 0;
+    const tools: AgentToolExecutor = {
+      async listTools() {
+        return [
+          { name: "run_command", description: "cmd", inputSchema: {}, readOnly: false },
+          { name: "git_status", description: "git", inputSchema: {}, readOnly: true },
+          { name: "run_checks", description: "checks", inputSchema: {}, readOnly: true },
+        ];
+      },
+      async callTool(name) {
+        if (name === "git_status") {
+          gitCalls++;
+          return { text: gitCalls === 1 ? "clean" : "M src/a.ts", isError: false };
+        }
+        return { text: "ok", isError: false };
+      },
+      async close() {},
+    };
+    const provider = new FakeLlmProvider([
+      [
+        {
+          type: "tool_call",
+          call: { id: "1", name: "run_command", arguments: { command: "echo x > src/a.ts" } },
+        },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "text", delta: "s1" },
+        { type: "done", finishReason: "stop" },
+      ],
+      [
+        { type: "text", delta: "s2" },
+        { type: "done", finishReason: "stop" },
+      ],
+      [
+        { type: "text", delta: "s3" },
+        { type: "done", finishReason: "stop" },
+      ],
+      [
+        { type: "text", delta: "s4" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const res = await runAgent({
+      provider,
+      tools,
+      task: "Command edit",
+      signal: new AbortController().signal,
+    });
+    assert.equal(res.reason, "unverified");
+  });
+
+  it("supports ask_user tool (including in plan mode) and emits live todos events", async () => {
+    const events: AgentEvent[] = [];
+    const provider = new FakeLlmProvider([
+      [
+        {
+          type: "tool_call",
+          call: {
+            id: "1",
+            name: "ask_user",
+            arguments: { question: "Which format?", options: ["JSON", "CSV"] },
+          },
+        },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        {
+          type: "tool_call",
+          call: {
+            id: "2",
+            name: "agent_todos",
+            arguments: { action: "set", items: ["Step A", "Step B"] },
+          },
+        },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "text", delta: "Planned with JSON" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const history: LlmMessage[] = [];
+    const res = await runAgent({
+      provider,
+      tools: makeFakeTools({}),
+      task: "Plan",
+      mode: "plan",
+      signal: new AbortController().signal,
+      history,
+      askUser: async (req) => {
+        assert.equal(req.question, "Which format?");
+        assert.deepEqual(req.options, ["JSON", "CSV"]);
+        return "CSV";
+      },
+      onEvent: (ev) => events.push(ev),
+    });
+    assert.equal(res.reason, "stop");
+    assert.equal(history.find((m) => m.toolName === "ask_user")?.content, "CSV");
+    const todoEv = events.find((e) => e.type === "todos");
+    assert.deepEqual(todoEv, { type: "todos", todos: ["Step A", "Step B"] });
+  });
+
+  it("delivers queued messages before the next model call and never between tool call and result", async () => {
+    const queue: string[] = [];
+    const provider = new FakeLlmProvider([
+      [
+        { type: "tool_call", call: { id: "1", name: "read_file", arguments: { path: "a.ts" } } },
+        { type: "done", finishReason: "tool_calls" },
+      ],
+      [
+        { type: "text", delta: "Got queued" },
+        { type: "done", finishReason: "stop" },
+      ],
+    ]);
+    const tools = makeFakeTools({
+      read_file: () => {
+        queue.push("Also check b.ts");
+        return { text: "a content", isError: false };
+      },
+    });
+    const history: LlmMessage[] = [];
+    const res = await runAgent({
+      provider,
+      tools,
+      task: "Check a.ts",
+      signal: new AbortController().signal,
+      history,
+      drainQueuedMessages: () => queue.splice(0, queue.length),
+    });
+    assert.equal(res.reason, "stop");
+    assertClosed(history);
+    const secondCallMsgs = provider.recordedMessages[1];
+    assert.equal(secondCallMsgs.at(-1)?.role, "user");
+    assert.equal(secondCallMsgs.at(-1)?.content, "Also check b.ts");
+    assert.equal(secondCallMsgs.at(-2)?.role, "tool");
   });
 });

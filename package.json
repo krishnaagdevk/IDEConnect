@@ -73,12 +73,6 @@
           "id": "ideconnect.fileHistory",
           "name": "AI Edit History",
           "icon": "public/ideconnect-activitybar.svg"
-        },
-        {
-          "type": "webview",
-          "id": "ideconnect.agentChat",
-          "name": "IDEConnect Agent",
-          "icon": "public/ideconnect-activitybar.svg"
         }
       ]
     },
@@ -803,10 +797,20 @@
           "default": 40,
           "description": "Maximum tool-calling iterations per built-in agent run."
         },
+        "ideconnect.agent.maxOutputTokens": {
+          "type": "number",
+          "default": 0,
+          "description": "Longest single reply (tokens) the built-in agent asks for. 0 uses the provider default (16384 for Claude)."
+        },
         "ideconnect.agent.contextWindow": {
           "type": "number",
           "default": 128000,
-          "description": "Configured model context window (tokens) used for compaction."
+          "description": "Context window (tokens) used for trimming. Leave unset to use a value that follows the model; set it only to override."
+        },
+        "ideconnect.agent.tokenBudget": {
+          "type": "number",
+          "default": 500000,
+          "description": "Maximum total tokens (input + output) per built-in agent run."
         }
       }
     }
@@ -830,6 +834,7 @@
     "test": "tsx --import ./src/testing/registerVscodeStub.mjs --test \"src/**/*.test.ts\"",
     "eval": "tsx --import ./src/testing/registerVscodeStub.mjs src/testing/evalRunner.ts",
     "agent": "node dist/cli.js",
+    "cli:package": "npm run compile && npm --prefix packages/cli run pack:prepare",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "format": "prettier --write \"src/**/*.ts\"",

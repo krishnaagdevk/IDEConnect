@@ -1,6 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { parseGeminiRetryDelayMs, parseGeminiSseLines } from "./gemini.js";
+import {
+  mapMessagesToGemini,
+  parseGeminiRetryDelayMs,
+  parseGeminiSseLines,
+  requiresThoughtSignature,
+} from "./gemini.js";
 
 describe("GeminiProvider SSE parser", () => {
   it("parses text, functionCall, usage, and retryDelay", async () => {
@@ -37,5 +42,40 @@ describe("GeminiProvider SSE parser", () => {
       }
     }
     assert.deepEqual(usage, [{ inputTokens: 10, outputTokens: 2 }]);
+  });
+
+  it("preserves thoughtSignature in SSE and resends it (or fallback validator) in Gemini 3+", async () => {
+    async function* lines() {
+      yield 'data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"read_file","args":{"path":"a.ts"}},"thoughtSignature":"sig-123"}]},"finishReason":"STOP"}]}';
+    }
+    const chunks = [];
+    for await (const c of parseGeminiSseLines(lines())) {
+      chunks.push(c);
+    }
+    assert.equal(chunks[0].type, "tool_call");
+    if (chunks[0].type === "tool_call") {
+      assert.equal(chunks[0].call.thoughtSignature, "sig-123");
+    }
+
+    assert.equal(requiresThoughtSignature("gemini-3-flash-preview"), true);
+    assert.equal(requiresThoughtSignature("gemini-2.5-flash"), false);
+
+    const mapped = mapMessagesToGemini(
+      [
+        {
+          role: "assistant",
+          content: "",
+          toolCalls: [{ id: "1", name: "read_file", arguments: {}, thoughtSignature: "sig-123" }],
+        },
+        {
+          role: "assistant",
+          content: "",
+          toolCalls: [{ id: "2", name: "read_file", arguments: {} }],
+        },
+      ],
+      { needsSignature: true },
+    );
+    assert.equal(mapped.contents[0].parts[0].thoughtSignature, "sig-123");
+    assert.equal(mapped.contents[1].parts[0].thoughtSignature, "skip_thought_signature_validator");
   });
 });

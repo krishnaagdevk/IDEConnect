@@ -1,0 +1,20 @@
+{
+  "name": "ideconnect-agent",
+  "version": "1.1.0",
+  "description": "IDEConnect CLI coding agent for terminals and CI.",
+  "license": "MIT",
+  "bin": {
+    "ideconnect-agent": "./cli.js"
+  },
+  "files": [
+    "cli.js",
+    "cli.js.map",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "pack:prepare": "node -e \"const fs=require('fs'); fs.copyFileSync('../../dist/cli.js','cli.js'); fs.copyFileSync('../../dist/cli.js.map','cli.js.map');\""
+  }
+}

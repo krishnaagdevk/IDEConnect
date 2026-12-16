@@ -1,6 +1,7 @@
 import { AnthropicProvider } from "./providers/anthropic.js";
 import { GeminiProvider } from "./providers/gemini.js";
 import { OpenAiCompatibleProvider } from "./providers/openaiCompatible.js";
+import { DEFAULT_KIMI_BASE_URL, DEFAULT_MODELS } from "./modelInfo.js";
 import type { LlmProvider } from "./types.js";
 
 export type AgentProviderId = "gemini" | "claude" | "openai-compatible" | "kimi";
@@ -17,6 +18,7 @@ export interface CreateProviderConfig {
   apiKey: string;
   model?: string;
   baseUrl?: string;
+  maxOutputTokens?: number;
 }
 
 export function createAgentProvider(config: CreateProviderConfig): LlmProvider {
@@ -26,18 +28,21 @@ export function createAgentProvider(config: CreateProviderConfig): LlmProvider {
         apiKey: config.apiKey,
         model: config.model,
         baseUrl: config.baseUrl || undefined,
+        maxOutputTokens: config.maxOutputTokens,
       });
     case "claude":
       return new AnthropicProvider({
         apiKey: config.apiKey,
         model: config.model,
         baseUrl: config.baseUrl || undefined,
+        maxOutputTokens: config.maxOutputTokens,
       });
     case "kimi":
       return new OpenAiCompatibleProvider({
         apiKey: config.apiKey,
-        model: config.model || "moonshot-v1-8k",
-        baseUrl: config.baseUrl || "https://api.moonshot.cn/v1",
+        model: config.model || DEFAULT_MODELS.kimi,
+        baseUrl: config.baseUrl || DEFAULT_KIMI_BASE_URL,
+        maxOutputTokens: config.maxOutputTokens,
       });
     case "openai-compatible":
     default:
@@ -45,6 +50,7 @@ export function createAgentProvider(config: CreateProviderConfig): LlmProvider {
         apiKey: config.apiKey,
         model: config.model,
         baseUrl: config.baseUrl || undefined,
+        maxOutputTokens: config.maxOutputTokens,
       });
   }
 }

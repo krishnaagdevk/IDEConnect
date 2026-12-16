@@ -20,6 +20,8 @@ import {
 } from "../core/budget.js";
 import type { AppServices } from "../core/appServices.js";
 import { contentSha256, fileStatFingerprint } from "../filesystem/contentHash.js";
+import { AUTO_CHECKPOINT_TOOLS, ensureAutoCheckpoint } from "../git/autoCheckpoint.js";
+import { clearChatEdits, formatUnverifiedReminder, recordChatEdit } from "./unverifiedEdits.js";
 import {
   buildDirectoryDeletePreview,
   directoryExists,
@@ -1131,8 +1133,11 @@ export function registerMcpTools(server: McpServer, ctx: ToolHandlersContext): v
                 signal: extra?.signal,
               }),
           });
-          if (verifyRes.status === "passed" || verifyRes.status === "failed") {
-            ctx.services.context.recordCheckResult(verifyRes.status === "passed");
+          if (verifyRes.status === "passed") {
+            ctx.services.context.recordCheckResult(true);
+            clearChatEdits(ctx.getChatId?.() ?? ctx.getClientKey?.() ?? "default");
+          } else if (verifyRes.status === "failed") {
+            ctx.services.context.recordCheckResult(false);
           }
           return okJson({
             edited: resolved.displayPath,
@@ -2437,6 +2442,12 @@ export async function runTool(
           `${operation} is blocked in IDEConnect Configure Permissions. Open Configure Permissions from the IDEConnect sidebar.`,
         );
       }
+      if (AUTO_CHECKPOINT_TOOLS.has(operation)) {
+        await ensureAutoCheckpoint(
+          ctx.workspace.primary.root,
+          ctx.getChatId?.() ?? ctx.getClientKey?.() ?? "default",
+        );
+      }
       const deadlineMs = defaultToolDeadlineMs(operation);
       const result = await withDeadline(
         operation,
@@ -2444,6 +2455,14 @@ export async function runTool(
         () => runWithEditOwner(ctx.getClientKey?.(), () => runWithApprovalHeartbeat(heartbeat, fn)),
         { signal: extra?.signal },
       );
+      if (AUTO_CHECKPOINT_TOOLS.has(operation) && operation !== "apply_and_verify") {
+        const chatId = ctx.getChatId?.() ?? ctx.getClientKey?.() ?? "default";
+        recordChatEdit(chatId, pathLabel);
+        const reminder = formatUnverifiedReminder(chatId);
+        if (reminder && result.content[0]?.type === "text") {
+          result.content[0].text += `\n${reminder}`;
+        }
+      }
       const durationMs = Date.now() - started;
       try {
         ctx.services.activity.record({

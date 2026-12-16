@@ -10,6 +10,7 @@ import {
 } from "../core/budget.js";
 import { isSensitivePath, normalizeRelativePath } from "../security/sensitivePathDetector.js";
 import { getToolAnnotations } from "./toolDefinitions.js";
+import { formatUnverifiedReminder } from "./unverifiedEdits.js";
 import { gitProviderForRoot } from "../git/gitContextProvider.js";
 import { gitForRoot, ok, okJson, runTool, type ToolHandlersContext } from "./tools.js";
 
@@ -242,6 +243,9 @@ export function registerContextTools(server: McpServer, ctx: ToolHandlersContext
             warning = "Task marked done, but files were edited after the last recorded check.";
           }
         }
+        const unverifiedEdits = formatUnverifiedReminder(
+          ctx.getChatId?.() ?? ctx.getClientKey?.() ?? "default",
+        );
         const { revision, lastUpdated, currentObjective, activeTask, taskStatus, todos } = updated;
         return okJson({
           revision,
@@ -251,6 +255,7 @@ export function registerContextTools(server: McpServer, ctx: ToolHandlersContext
           taskStatus,
           todos,
           ...(warning ? { warning } : {}),
+          ...(unverifiedEdits ? { unverifiedEdits } : {}),
         });
       }),
   );

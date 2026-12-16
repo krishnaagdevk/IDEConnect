@@ -55,6 +55,14 @@ const AUTONOMY_NOTICE_KEY = "ideconnect.autonomyNoticeHandled";
 const SETUP_DOCS_URL =
   "https://ngrok.com/docs/guides/other-guides/using-ngrok-with-vs-code/#install-ngrok";
 
+export const CONTINUE_CHAT_TARGETS: ReadonlyArray<{ label: string; url: string }> = [
+  { label: "Claude", url: "https://claude.ai/new" },
+  { label: "ChatGPT", url: "https://chatgpt.com/" },
+  { label: "Gemini", url: "https://gemini.google.com/app" },
+  { label: "Grok", url: "https://grok.com/" },
+  { label: "Kimi", url: "https://www.kimi.com/" },
+];
+
 export type ConnectionMode = "public" | "local";
 
 export class ConnectionService {
@@ -1193,6 +1201,26 @@ export class ConnectionService {
     vscode.window.showInformationMessage(
       "AI handoff prompt copied! Paste it into Grok, Gemini, ChatGPT, or Claude to continue.",
     );
+  }
+
+  async continueInAnotherChat(): Promise<void> {
+    const project = await this.services.context.getContext();
+    const [gitBranch, gitStatus] = await Promise.all([
+      this.services.git?.branch().catch(() => undefined),
+      this.services.git?.status().catch(() => undefined),
+    ]);
+    const prompt = buildHandoffPrompt(project, { gitBranch, gitStatus });
+    await vscode.env.clipboard.writeText(prompt);
+    const picked = await vscode.window.showQuickPick(
+      CONTINUE_CHAT_TARGETS.map((t) => ({ label: t.label, description: t.url, url: t.url })),
+      {
+        title: "Continue in another chat",
+        placeHolder: "Handoff prompt copied. Pick a chat site to open and paste it.",
+      },
+    );
+    if (picked) {
+      await vscode.env.openExternal(vscode.Uri.parse(picked.url));
+    }
   }
 
   async updateProjectContextFromUi(patch: {

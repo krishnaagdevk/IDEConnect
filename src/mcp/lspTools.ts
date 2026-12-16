@@ -122,11 +122,27 @@ export function registerLspTools(server: McpServer, ctx: ToolHandlersContext): v
     async ({ path: filePath }) => {
       return runTool(ctx, "lsp_document_symbols", filePath, async () => {
         const { uri, displayPath } = await resolveUriForWorkspacePath(ctx, filePath);
-        const raw = await vscode.commands.executeCommand<
-          Array<vscode.DocumentSymbol | vscode.SymbolInformation>
-        >("vscode.executeDocumentSymbolProvider", uri);
+        let raw: Array<vscode.DocumentSymbol | vscode.SymbolInformation> | undefined;
+        try {
+          raw = await vscode.commands.executeCommand<
+            Array<vscode.DocumentSymbol | vscode.SymbolInformation>
+          >("vscode.executeDocumentSymbolProvider", uri);
+        } catch {
+          raw = undefined;
+        }
         const symbols = raw ? flattenSymbols(raw) : [];
-        return okJson({ path: displayPath, count: symbols.length, symbols });
+        if (symbols.length > 0) {
+          return okJson({ path: displayPath, count: symbols.length, symbols });
+        }
+        const file = await ctx.services.security.readTextOrBinaryMetadata(displayPath);
+        const fallback =
+          file.kind === "text" ? extractFallbackSymbols(displayPath, file.content) : [];
+        return okJson({
+          path: displayPath,
+          count: fallback.length,
+          symbols: fallback,
+          fallback: true,
+        });
       });
     },
   );

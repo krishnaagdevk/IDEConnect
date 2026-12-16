@@ -145,6 +145,19 @@ function taskBody(view: TaskView): string {
       ? `, ${esc(formatAgo(view.now - Date.parse(ctx.lastCheck.timestamp)))}`
       : "";
   parts.push(`<p style="margin:6px 0 0 0;">Checks: ${CHECK_WORDS[status]}${checkedAgo}</p>`);
+  if (status === "stale") {
+    const checkMs = ctx.lastCheck ? Date.parse(ctx.lastCheck.timestamp) : 0;
+    const unverifiedCount = new Set(
+      (ctx.recentFiles ?? []).filter((f) => Date.parse(f.timestamp) > checkMs).map((f) => f.path),
+    ).size;
+    if (unverifiedCount > 0) {
+      parts.push(
+        note(
+          `${unverifiedCount} file${unverifiedCount === 1 ? "" : "s"} changed since checks last passed.`,
+        ),
+      );
+    }
+  }
 
   const since = ctx.currentObjective && goalAt !== undefined ? goalAt : view.now - 3_600_000;
   const files = (ctx.recentFiles ?? []).filter((f) => Date.parse(f.timestamp) >= since);

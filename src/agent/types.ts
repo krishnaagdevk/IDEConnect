@@ -2,6 +2,10 @@ export interface LlmToolCall {
   id: string;
   name: string;
   arguments: Record<string, unknown>;
+  /** Set by a provider when the model's arguments were cut off or not valid JSON. */
+  invalidArguments?: string;
+  /** Gemini only: an opaque value the API requires back on this call in later requests. */
+  thoughtSignature?: string;
 }
 
 export interface LlmMessage {

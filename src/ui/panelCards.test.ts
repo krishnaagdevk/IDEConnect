@@ -118,7 +118,9 @@ test("task card empty, disabled, error, stopped and stale-check states", () => {
   const stale = taskContext({
     lastCheck: { success: true, timestamp: new Date(5_000).toISOString() },
   });
-  assert.match(renderTaskCard(view({ context: stale })), /Passed, but files changed since/);
+  const staleHtml = renderTaskCard(view({ context: stale }));
+  assert.match(staleHtml, /Passed, but files changed since/);
+  assert.match(staleHtml, /1 file changed since checks last passed/);
 });
 
 test("task and chat cards escape model and client text", () => {

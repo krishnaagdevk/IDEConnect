@@ -14,9 +14,19 @@ export interface ConversationSnapshot {
 }
 
 export const CONVERSATION_STATE_KEY = "ideconnect.agent.conversation";
+export const CONVERSATION_LIST_KEY = "ideconnect.agent.conversations";
+export const ACTIVE_CONVERSATION_ID_KEY = "ideconnect.agent.activeConversationId";
 export const PLAN_MODE_STATE_KEY = "ideconnect.agent.planMode";
 const MAX_HISTORY_CHARS = 400_000;
 const MAX_TURNS = 60;
+const MAX_CONVERSATIONS = 30;
+
+export interface StoredConversation {
+  id: string;
+  title: string;
+  updatedAt: number;
+  snapshot: ConversationSnapshot;
+}
 
 export function buildSnapshot(
   input: Omit<ConversationSnapshot, "version" | "savedAt">,
@@ -85,4 +95,83 @@ export function parseSnapshot(raw: unknown): ConversationSnapshot | undefined {
     checkpointId: typeof raw.checkpointId === "string" ? raw.checkpointId : undefined,
     planMode: typeof raw.planMode === "boolean" ? raw.planMode : undefined,
   };
+}
+
+export function deriveConversationTitle(turns: ChatTurnView[]): string {
+  const firstUser = turns.find((t) => t.role === "user" && t.text.trim());
+  if (!firstUser) {
+    return "New chat";
+  }
+  const oneLine = firstUser.text.trim().replace(/\s+/g, " ");
+  return oneLine.length > 48 ? `${oneLine.slice(0, 45)}...` : oneLine;
+}
+
+export function parseConversationList(raw: unknown): StoredConversation[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const out: StoredConversation[] = [];
+  for (const item of raw) {
+    if (!isObject(item) || typeof item.id !== "string" || typeof item.title !== "string") {
+      continue;
+    }
+    const snap = parseSnapshot(item.snapshot);
+    if (!snap) {
+      continue;
+    }
+    out.push({
+      id: item.id,
+      title: item.title,
+      updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : snap.savedAt,
+      snapshot: snap,
+    });
+  }
+  return out.slice(0, MAX_CONVERSATIONS);
+}
+
+export function migrateLegacyConversation(
+  legacyRaw: unknown,
+  listRaw: unknown,
+): StoredConversation[] {
+  const existing = parseConversationList(listRaw);
+  if (existing.length > 0) {
+    return existing;
+  }
+  const legacy = parseSnapshot(legacyRaw);
+  if (!legacy || legacy.turns.length === 0) {
+    return [];
+  }
+  return [
+    {
+      id: "legacy-1",
+      title: deriveConversationTitle(legacy.turns),
+      updatedAt: legacy.savedAt || Date.now(),
+      snapshot: legacy,
+    },
+  ];
+}
+
+export function upsertConversation(
+  list: StoredConversation[],
+  entry: StoredConversation,
+  max = MAX_CONVERSATIONS,
+): StoredConversation[] {
+  const filtered = list.filter((c) => c.id !== entry.id);
+  return [entry, ...filtered].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, max);
+}
+
+export function renameConversation(
+  list: StoredConversation[],
+  id: string,
+  title: string,
+): StoredConversation[] {
+  const clean = title.trim();
+  if (!clean) {
+    return list;
+  }
+  return list.map((c) => (c.id === id ? { ...c, title: clean } : c));
+}
+
+export function deleteConversation(list: StoredConversation[], id: string): StoredConversation[] {
+  return list.filter((c) => c.id !== id);
 }

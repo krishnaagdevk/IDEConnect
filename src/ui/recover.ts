@@ -50,10 +50,15 @@ export async function runRecover(service: ConnectionService): Promise<void> {
     },
   });
 
+  const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const latestCkpt = root ? (await listCheckpoints(root, 1).catch(() => []))[0] : undefined;
+
   items.push({ label: "Roll back", kind: vscode.QuickPickItemKind.Separator });
   items.push({
     label: "$(archive) Restore a checkpoint…",
-    detail: "Put the whole workspace back to a saved point (a safety checkpoint is made first)",
+    detail: latestCkpt
+      ? `Latest: ${latestCkpt.label || latestCkpt.id} (${new Date(latestCkpt.timestamp).toLocaleTimeString()})`
+      : "Put the whole workspace back to a saved point (a safety checkpoint is made first)",
     run: () => restoreFromCheckpoint(),
   });
 

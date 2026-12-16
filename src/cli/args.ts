@@ -7,6 +7,8 @@ export interface CliArgs {
   cwd: string;
   plan: boolean;
   yes: boolean;
+  allowChecks?: boolean;
+  continueLast?: boolean;
   maxIterations: number;
   json: boolean;
   help?: boolean;
@@ -22,13 +24,15 @@ const ENV_VAR_BY_PROVIDER: Record<AgentProviderId, string> = {
   kimi: "MOONSHOT_API_KEY",
 };
 
-export function parseCliArgs(argv: string[]): CliArgs {
+export function parseCliArgs(argv: string[], options: { allowEmptyTask?: boolean } = {}): CliArgs {
   let provider: AgentProviderId = "gemini";
   let model: string | undefined;
   let baseUrl: string | undefined;
   let cwd = process.cwd();
   let plan = false;
   let yes = false;
+  let allowChecks = false;
+  let continueLast = false;
   let maxIterations = 40;
   let json = false;
   let help = false;
@@ -42,6 +46,10 @@ export function parseCliArgs(argv: string[]): CliArgs {
       plan = true;
     } else if (arg === "--yes" || arg === "-y") {
       yes = true;
+    } else if (arg === "--allow-checks") {
+      allowChecks = true;
+    } else if (arg === "--continue" || arg === "-c") {
+      continueLast = true;
     } else if (arg === "--json") {
       json = true;
     } else if (arg === "--provider") {
@@ -78,7 +86,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
       throw new Error(
         "API keys cannot be passed as CLI arguments. Set GEMINI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY, or MOONSHOT_API_KEY in the environment.",
       );
-    } else if (arg.startsWith("-")) {
+    } else if (arg.startsWith("-") && arg !== "-") {
       throw new Error(`Unknown flag: ${arg}`);
     } else {
       positional.push(arg);
@@ -86,7 +94,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
   }
 
   const task = positional.join(" ").trim();
-  if (!help && !task) {
+  if (!help && !options.allowEmptyTask && !task) {
     throw new Error("Missing task description. Run with --help for usage.");
   }
 
@@ -97,6 +105,8 @@ export function parseCliArgs(argv: string[]): CliArgs {
     cwd,
     plan,
     yes,
+    allowChecks,
+    continueLast,
     maxIterations,
     json,
     help,

@@ -1,20 +1,23 @@
 import {
   closeHistory,
   compactMessages,
+  estimateMessagesTokens,
   splitTrimmedHistory,
   summariseTurns,
 } from "./compaction.js";
 import { withProviderRetry } from "./retry.js";
 import type { AgentToolExecutor } from "./toolBridge.js";
 import type { LlmMessage, LlmProvider, LlmToolCall, LlmToolSpec, LlmUsage } from "./types.js";
-import { verifyOutcome } from "./verification.js";
+import { isDocOnlyPath, verifyDetails } from "./verification.js";
 
 export type AgentEvent =
   | { type: "text"; delta: string }
   | { type: "tool_start"; call: LlmToolCall }
   | { type: "tool_end"; call: LlmToolCall; result: string; isError: boolean; durationMs: number }
-  | { type: "usage"; totalUsage: LlmUsage }
+  | { type: "usage"; totalUsage: LlmUsage; contextTokens?: number; contextWindowTokens?: number }
   | { type: "rate_limit"; message: string; delayMs: number }
+  | { type: "text_reset"; discarded: number }
+  | { type: "todos"; todos: string[] }
   | {
       type: "done";
       finalText: string;
@@ -26,6 +29,7 @@ export type AgentEvent =
         | "stuck"
         | "repair_limit"
         | "unverified"
+        | "checks_denied"
         | "aborted";
     };
 
@@ -33,6 +37,8 @@ export interface AgentRunLimits {
   maxIterations?: number;
   tokenBudget?: number;
   contextWindowTokens?: number;
+  /** Cap on one reply's length. Left out, the provider's own default applies. */
+  maxOutputTokens?: number;
 }
 
 export interface RunAgentOptions {
@@ -43,6 +49,8 @@ export interface RunAgentOptions {
   mode?: "plan" | "act";
   signal: AbortSignal;
   onEvent?: (event: AgentEvent) => void;
+  askUser?: (req: { question: string; options: string[] }, signal: AbortSignal) => Promise<string>;
+  drainQueuedMessages?: () => string[];
   limits?: AgentRunLimits;
   /** Earlier turns, no system message. Updated in place when the run ends, including on error. */
   history?: LlmMessage[];
@@ -72,6 +80,7 @@ export const PLAN_ALLOWED_TOOLS = new Set([
   "get_workspace_info",
   "get_environment",
   "agent_todos",
+  "ask_user",
 ]);
 
 const MUTATING_TOOLS = new Set([
@@ -107,6 +116,20 @@ const AGENT_TODOS_SPEC: LlmToolSpec = {
       items: { type: "array", items: { type: "string" } },
     },
     required: ["action"],
+  },
+};
+
+const ASK_USER_SPEC: LlmToolSpec = {
+  name: "ask_user",
+  description: "Ask the user a clarifying question with up to four short options.",
+  readOnly: true,
+  inputSchema: {
+    type: "object",
+    properties: {
+      question: { type: "string" },
+      options: { type: "array", items: { type: "string" }, maxItems: 4 },
+    },
+    required: ["question"],
   },
 };
 
@@ -156,7 +179,7 @@ async function runLoop(
   const contextWindow = options.limits?.contextWindowTokens ?? 128_000;
 
   const baseTools = await options.tools.listTools();
-  const allTools: LlmToolSpec[] = [...baseTools, AGENT_TODOS_SPEC];
+  const allTools: LlmToolSpec[] = [...baseTools, AGENT_TODOS_SPEC, ASK_USER_SPEC];
   const isPlan = options.mode === "plan";
   const visibleTools = isPlan ? allTools.filter((t) => PLAN_ALLOWED_TOOLS.has(t.name)) : allTools;
   const toolMap = new Map(allTools.map((t) => [t.name, t]));
@@ -166,7 +189,12 @@ async function runLoop(
 
   const totalUsage: LlmUsage = { ...initialUsage };
   if (totalUsage.inputTokens > 0 || totalUsage.outputTokens > 0) {
-    options.onEvent?.({ type: "usage", totalUsage: { ...totalUsage } });
+    options.onEvent?.({
+      type: "usage",
+      totalUsage: { ...totalUsage },
+      contextTokens: estimateMessagesTokens(messages),
+      contextWindowTokens: contextWindow,
+    });
   }
   let consecutiveRepairs = 0;
   let lastCallSig = "";
@@ -174,6 +202,11 @@ async function runLoop(
   let stuckWarned = false;
   let verifyState: "verified" | "needs_verify" | "failed_verify" = "verified";
   let verifyNudges = 0;
+  let lengthNudges = 0;
+  const failedChecks = new Set<string>();
+  const mutatedPaths = new Set<string>();
+  let hasUnknownMutation = false;
+  let checksDenied = false;
   let finalText = "";
 
   for (let iteration = 1; iteration <= maxIterations; iteration++) {
@@ -187,15 +220,25 @@ async function runLoop(
       messages.splice(0, messages.length, ...compacted);
     }
 
+    const queued = options.drainQueuedMessages?.() ?? [];
+    for (const q of queued) {
+      if (q.trim()) {
+        messages.push({ role: "user", content: q.trim() });
+      }
+    }
+
     let turnText = "";
+    let finishReason: "stop" | "tool_calls" | "length" | "error" | undefined;
     const turnCalls: LlmToolCall[] = [];
 
     await withProviderRetry(
       async () => {
         turnText = "";
         turnCalls.length = 0;
+        finishReason = undefined;
         for await (const chunk of options.provider.streamChat(messages, visibleTools, {
           signal: options.signal,
+          maxTokens: options.limits?.maxOutputTokens,
         })) {
           if (chunk.type === "text") {
             turnText += chunk.delta;
@@ -205,13 +248,23 @@ async function runLoop(
           } else if (chunk.type === "usage") {
             totalUsage.inputTokens += chunk.usage.inputTokens;
             totalUsage.outputTokens += chunk.usage.outputTokens;
-            options.onEvent?.({ type: "usage", totalUsage: { ...totalUsage } });
+            options.onEvent?.({
+              type: "usage",
+              totalUsage: { ...totalUsage },
+              contextTokens: estimateMessagesTokens(messages),
+              contextWindowTokens: contextWindow,
+            });
+          } else if (chunk.type === "done") {
+            finishReason = chunk.finishReason;
           }
         }
       },
       {
         signal: options.signal,
         onRetry: (_attempt, delayMs) => {
+          if (turnText.length > 0) {
+            options.onEvent?.({ type: "text_reset", discarded: turnText.length });
+          }
           options.onEvent?.({
             type: "rate_limit",
             message: `Rate limited, waiting ${Math.ceil(delayMs / 1000)}s…`,
@@ -228,26 +281,44 @@ async function runLoop(
       return { finalText, iterations: iteration, totalUsage, reason: "token_budget" };
     }
 
+    if (turnCalls.length === 0 && finishReason === "length" && lengthNudges < 2) {
+      // The reply hit the output limit mid-sentence: let the model carry on instead of ending.
+      lengthNudges++;
+      messages.push({ role: "assistant", content: turnText });
+      messages.push({
+        role: "user",
+        content: "Your reply was cut off by the length limit. Continue, in smaller steps.",
+      });
+      continue;
+    }
+
     if (turnCalls.length === 0) {
       if (!isPlan && verifyState !== "verified") {
-        messages.push({ role: "assistant", content: turnText });
-        if (verifyNudges >= 3) {
-          finalText = turnText;
-          options.onEvent?.({
-            type: "done",
-            finalText,
-            iterations: iteration,
-            reason: "unverified",
-          });
-          return { finalText, iterations: iteration, totalUsage, reason: "unverified" };
+        const docsOnly =
+          verifyState === "needs_verify" &&
+          !hasUnknownMutation &&
+          mutatedPaths.size > 0 &&
+          [...mutatedPaths].every(isDocOnlyPath);
+        if (!docsOnly) {
+          messages.push({ role: "assistant", content: turnText });
+          if (verifyNudges >= 3) {
+            finalText = turnText;
+            options.onEvent?.({
+              type: "done",
+              finalText,
+              iterations: iteration,
+              reason: "unverified",
+            });
+            return { finalText, iterations: iteration, totalUsage, reason: "unverified" };
+          }
+          verifyNudges++;
+          const nudgeText =
+            verifyState === "failed_verify"
+              ? "Your last checks failed. Fix the problem and rerun run_checks before finishing."
+              : "You edited files without running checks. Run run_checks to verify your changes before finishing.";
+          messages.push({ role: "user", content: nudgeText });
+          continue;
         }
-        verifyNudges++;
-        const nudgeText =
-          verifyState === "failed_verify"
-            ? "Your last checks failed. Fix the problem and rerun run_checks before finishing."
-            : "You edited files without running checks. Run run_checks to verify your changes before finishing.";
-        messages.push({ role: "user", content: nudgeText });
-        continue;
       }
       finalText = turnText;
       messages.push({ role: "assistant", content: turnText });
@@ -291,6 +362,7 @@ async function runLoop(
         if (action === "set" && Array.isArray(call.arguments.items)) {
           todos.length = 0;
           todos.push(...call.arguments.items.map(String));
+          options.onEvent?.({ type: "todos", todos: [...todos] });
         }
         const out = JSON.stringify({ todos });
         options.onEvent?.({
@@ -303,9 +375,40 @@ async function runLoop(
         return { role: "tool", toolCallId: call.id, toolName: call.name, content: out };
       }
 
+      if (call.name === "ask_user") {
+        const question = String(call.arguments.question ?? "").trim() || "Please clarify:";
+        const opts = Array.isArray(call.arguments.options)
+          ? call.arguments.options.map(String).slice(0, 4)
+          : [];
+        const answer = options.askUser
+          ? await options.askUser({ question, options: opts }, options.signal)
+          : "no user available";
+        options.onEvent?.({
+          type: "tool_end",
+          call,
+          result: answer,
+          isError: false,
+          durationMs: Date.now() - started,
+        });
+        return { role: "tool", toolCallId: call.id, toolName: call.name, content: answer };
+      }
+
       if (isPlan && !PLAN_ALLOWED_TOOLS.has(call.name)) {
         const errText =
           "Plan mode: only read tools are available. Describe the change in your plan instead.";
+        options.onEvent?.({
+          type: "tool_end",
+          call,
+          result: errText,
+          isError: true,
+          durationMs: Date.now() - started,
+        });
+        return { role: "tool", toolCallId: call.id, toolName: call.name, content: errText };
+      }
+
+      if (call.invalidArguments) {
+        consecutiveRepairs++;
+        const errText = `Arguments for '${call.name}' were ${call.invalidArguments}. The reply was probably cut off by the length limit: send a smaller edit, or split it into several calls.`;
         options.onEvent?.({
           type: "tool_end",
           call,
@@ -329,6 +432,11 @@ async function runLoop(
         return { role: "tool", toolCallId: call.id, toolName: call.name, content: errText };
       }
 
+      const beforeGitStatus =
+        call.name === "run_command" && toolMap.has("git_status")
+          ? await options.tools.callTool("git_status", {}, options.signal).catch(() => undefined)
+          : undefined;
+
       const res = await options.tools.callTool(call.name, call.arguments, options.signal);
       if (res.isError && /INVALID_ARGUMENT|schema/i.test(res.text)) {
         consecutiveRepairs++;
@@ -337,16 +445,67 @@ async function runLoop(
       }
 
       let modelContent = res.text;
-      if (!res.isError) {
+      if (
+        res.isError &&
+        (VERIFY_TOOLS.has(call.name) || call.name === "apply_and_verify") &&
+        /USER_PERMISSION_DENIED|denied by the user|permission denied/i.test(res.text)
+      ) {
+        checksDenied = true;
+      } else if (!res.isError) {
+        if (call.name === "run_command") {
+          const afterGitStatus = toolMap.has("git_status")
+            ? await options.tools.callTool("git_status", {}, options.signal).catch(() => undefined)
+            : undefined;
+          const changed =
+            !beforeGitStatus ||
+            !afterGitStatus ||
+            beforeGitStatus.isError ||
+            afterGitStatus.isError ||
+            beforeGitStatus.text !== afterGitStatus.text;
+          if (changed) {
+            verifyState = "needs_verify";
+            hasUnknownMutation = true;
+          }
+        }
         if (MUTATING_TOOLS.has(call.name)) {
           verifyState = "needs_verify";
+          const rawPath = call.arguments.path ?? call.arguments.file;
+          if (typeof rawPath === "string" && call.name !== "apply_patch") {
+            mutatedPaths.add(rawPath);
+          } else {
+            hasUnknownMutation = true;
+          }
         }
         if (VERIFY_TOOLS.has(call.name) || call.name === "apply_and_verify") {
-          const outcome = verifyOutcome(call.name, res.text);
-          if (outcome === "passed") {
-            verifyState = "verified";
-          } else if (outcome === "failed") {
+          const details = verifyDetails(call.name, res.text);
+          const isPartialRunChecks =
+            call.name === "run_checks" &&
+            ((Array.isArray(call.arguments.which) && call.arguments.which.length > 0) ||
+              call.arguments.only === "failed");
+          const isPartialTool = isPartialRunChecks || call.name === "run_tests";
+          if (details.outcome === "passed") {
+            for (const s of details.passedStages) {
+              failedChecks.delete(s);
+            }
+            if (verifyState === "failed_verify") {
+              if (!isPartialRunChecks || failedChecks.size === 0) {
+                verifyState = "verified";
+                failedChecks.clear();
+              } else {
+                modelContent += `\n[Remaining failed checks must still pass: ${[...failedChecks].join(", ")}.]`;
+              }
+            } else if (!isPartialTool) {
+              verifyState = "verified";
+              failedChecks.clear();
+            } else {
+              modelContent +=
+                "\n[Partial check passed, but a full run_checks is required before finishing.]";
+            }
+          } else if (details.outcome === "failed") {
             verifyState = "failed_verify";
+            for (const s of details.failedStages) {
+              failedChecks.add(s);
+            }
           } else if (verifyState !== "verified") {
             modelContent +=
               "\n[Verification status is unknown or still running; wait for the job to finish or rerun run_checks.]";
@@ -372,6 +531,17 @@ async function runLoop(
       for (const call of turnCalls) {
         messages.push(await executeOne(call));
       }
+    }
+
+    if (checksDenied) {
+      finalText = turnText || "Stopped: checks were not allowed by the user.";
+      options.onEvent?.({
+        type: "done",
+        finalText,
+        iterations: iteration,
+        reason: "checks_denied",
+      });
+      return { finalText, iterations: iteration, totalUsage, reason: "checks_denied" };
     }
 
     if (consecutiveRepairs >= 3) {

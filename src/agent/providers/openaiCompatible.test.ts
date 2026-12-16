@@ -25,4 +25,19 @@ describe("OpenAiCompatibleProvider SSE parser", () => {
     }
     assert.equal(chunks[3].type, "done");
   });
+
+  it("marks cut-off tool JSON with invalidArguments instead of throwing", async () => {
+    async function* lines() {
+      yield 'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"edit_file","arguments":"{\\"path\\":"}}]}}]}';
+      yield "data: [DONE]";
+    }
+    const chunks = [];
+    for await (const c of parseOpenAiSseLines(lines())) {
+      chunks.push(c);
+    }
+    assert.equal(chunks[0].type, "tool_call");
+    if (chunks[0].type === "tool_call") {
+      assert.match(chunks[0].call.invalidArguments ?? "", /not valid JSON/);
+    }
+  });
 });

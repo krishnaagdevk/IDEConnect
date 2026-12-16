@@ -98,4 +98,74 @@ describe("ChatViewStateController", () => {
     assert.equal(ctrl2.state.planMode, true);
     assert.equal(snap.planMode, false);
   });
+
+  it("handles pendingQuestion, pendingApproval, and live todos", async () => {
+    const ctrl = new ChatViewStateController();
+    ctrl.startRun("Work");
+
+    ctrl.applyEvent({ type: "todos", todos: ["One", "Two"] });
+    assert.deepEqual(ctrl.state.todos, ["One", "Two"]);
+
+    const qPromise = ctrl.askUser("Pick one", ["A", "B"]);
+    assert.equal(ctrl.state.pendingQuestion?.question, "Pick one");
+    ctrl.answerQuestion(ctrl.state.pendingQuestion!.id, "B");
+    assert.equal(await qPromise, "B");
+    assert.equal(ctrl.state.pendingQuestion, undefined);
+
+    const aPromise = ctrl.requestApproval({
+      operation: "run_command",
+      target: "npm test",
+      message: "Run npm test?",
+      items: ["Allow", "Deny"],
+    });
+    assert.equal(ctrl.state.pendingApproval?.target, "npm test");
+    ctrl.resolveApproval(ctrl.state.pendingApproval!.id, "Allow");
+    assert.equal(await aPromise, "Allow");
+    assert.equal(ctrl.state.pendingApproval, undefined);
+
+    ctrl.endRun();
+    ctrl.reset();
+    assert.deepEqual(ctrl.state.todos, []);
+  });
+
+  it("tracks checkpointId and changedFiles per assistant turn and supports markFileKept", () => {
+    const ctrl = new ChatViewStateController();
+    ctrl.startRun("Edit a.ts", "ckpt-1");
+    ctrl.applyEvent({
+      type: "tool_start",
+      call: { id: "t1", name: "edit_file", arguments: { path: "src/a.ts" } },
+    });
+    ctrl.applyEvent({
+      type: "tool_end",
+      call: { id: "t1", name: "edit_file", arguments: { path: "src/a.ts" } },
+      result: "ok",
+      isError: false,
+      durationMs: 5,
+    });
+    ctrl.endRun();
+
+    const turn1 = ctrl.state.turns[1];
+    assert.equal(turn1.checkpointId, "ckpt-1");
+    assert.deepEqual(turn1.changedFiles, ["src/a.ts"]);
+
+    ctrl.markFileKept(turn1.id, "src/a.ts");
+    assert.deepEqual(turn1.changedFiles, []);
+  });
+
+  it("queues, removes, and drains messages during a run", () => {
+    const ctrl = new ChatViewStateController();
+    ctrl.startRun("First");
+    ctrl.queueMessage("Follow up 1");
+    ctrl.queueMessage("Follow up 2");
+    assert.equal(ctrl.state.queuedMessages.length, 2);
+
+    ctrl.removeQueuedMessage(ctrl.state.queuedMessages[0].id);
+    assert.equal(ctrl.state.queuedMessages.length, 1);
+    assert.equal(ctrl.state.queuedMessages[0].text, "Follow up 2");
+
+    const drained = ctrl.drainQueuedMessages();
+    assert.deepEqual(drained, ["Follow up 2"]);
+    assert.equal(ctrl.state.queuedMessages.length, 0);
+    assert.ok(ctrl.state.turns.some((t) => t.role === "user" && t.text === "Follow up 2"));
+  });
 });
